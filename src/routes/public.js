@@ -146,9 +146,6 @@ router.post("/:slug/buffet/:itemId/claim", async (req, res, next) => {
   try {
     const table = await loadBySlug(req.params.slug);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
-    if (!table.allow_public_edit) {
-      return res.status(403).json({ error: "Esta tabela não permite edição pelo link." });
-    }
     if (!UUID_RE.test(req.params.itemId)) {
       return res.status(404).json({ error: "Item não encontrado." });
     }
@@ -237,9 +234,6 @@ router.delete("/:slug/buffet/claims/:claimId", async (req, res, next) => {
   try {
     const table = await loadBySlug(req.params.slug);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
-    if (!table.allow_public_edit) {
-      return res.status(403).json({ error: "Esta tabela não permite edição pelo link." });
-    }
     if (!UUID_RE.test(req.params.claimId)) {
       return res.status(404).json({ error: "Reserva não encontrada." });
     }

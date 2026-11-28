@@ -358,3 +358,25 @@ test("página pública permite escolher participantes e várias pessoas por item
   assert.match(css, /\.buffet-claim-form select/);
   assert.doesNotMatch(css, /\.buffet-claim-qty/);
 });
+
+test("reservas do buffet ficam liberadas mesmo sem edição pública", async () => {
+  const route = await readFile(join(root, "src", "routes", "public.js"), "utf8");
+  const toggleStart = route.indexOf('router.post("/:slug/toggle"');
+  const claimStart = route.indexOf('router.post("/:slug/buffet/:itemId/claim"');
+  const deleteStart = route.indexOf('router.delete("/:slug/buffet/claims/:claimId"');
+
+  assert.ok(toggleStart >= 0 && claimStart > toggleStart && deleteStart > claimStart);
+  assert.match(
+    route.slice(toggleStart, claimStart),
+    /allow_public_edit/,
+    "marcar pagamento continua controlado por allow_public_edit"
+  );
+  assert.doesNotMatch(
+    route.slice(claimStart),
+    /allow_public_edit/,
+    "reservar e cancelar itens do buffet não deve depender de allow_public_edit"
+  );
+
+  const js = await readFile(join(root, "public", "buffet-page.js"), "utf8");
+  assert.doesNotMatch(js, /allow_public_edit/, "a página do buffet sempre exibe as ações de reserva");
+});

@@ -155,7 +155,8 @@ possível desativar o envio da imagem e manter apenas o texto.
   evento, abre a página pública em um clique e, no celular, adiciona itens pelo
   botão flutuante (modal com nome, descrição, categoria e foto).
 - O link público usa um `slug` único e aleatório (ex.: `vaquinha-aniversario-70hx9`).
-- A edição pelo link público é opcional, controlada por `allow_public_edit`.
+- Marcar o próprio pagamento pelo link público é opcional, controlado por `allow_public_edit`.
+  As reservas de itens do buffet ficam sempre liberadas pelo link, independentemente dessa opção.
 
 ## Segurança
 

@@ -158,7 +158,6 @@
   }
 
   function action(item) {
-    if (!table.allow_public_edit) return "";
     if (openForm === item.id) return claimForm(item);
     return `<button class="buffet-claim-button" type="button" data-action="open">${hasContributor(item) ? "Reservar também" : "Vou levar"}</button>`;
   }
@@ -178,7 +177,7 @@
           const isMine = mineIds.has(claim.id);
           return `<li class="${isMine ? "is-mine" : ""}">
             <span>${App.escape(claim.name)}</span>
-            ${isMine && table.allow_public_edit ? `<button type="button" data-action="remove-claim" data-claim="${claim.id}"
+            ${isMine ? `<button type="button" data-action="remove-claim" data-claim="${claim.id}"
               aria-label="Cancelar reserva de ${App.escape(claim.name)}" title="Cancelar reserva">×</button>` : ""}
           </li>`;
         }).join("")}</ul>`

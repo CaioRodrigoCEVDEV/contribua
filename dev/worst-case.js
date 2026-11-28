@@ -72,6 +72,75 @@
     };
   }
 
+  function buffetItem(id, name, quantity, claims, extra = {}) {
+    const claimed = claims.reduce((sum, claim) => sum + claim.quantity, 0);
+    return {
+      id,
+      name,
+      description: extra.description || "",
+      quantity,
+      has_image: Boolean(extra.image_url),
+      image_url: extra.image_url || "",
+      claims,
+      claimed,
+      remaining: Math.max(0, quantity - claimed)
+    };
+  }
+
+  function summarizeBuffet(buffet) {
+    return buffet.reduce(
+      (acc, item) => {
+        acc.items += 1;
+        acc.units += item.quantity;
+        acc.claimed += item.claimed;
+        return acc;
+      },
+      { items: 0, units: 0, claimed: 0 }
+    );
+  }
+
+  function demoBuffet() {
+    return [
+      buffetItem("b1", "Peru de Natal", 1, [{ id: "c1", name: "Ana Souza", quantity: 1 }], {
+        description: "Assado de 4 kg, já temperado.",
+        image_url: "/icons/icon-512.png"
+      }),
+      buffetItem("b2", "Refrigerante 2L", 4, [
+        { id: "c2", name: "Bruno Lima", quantity: 2 },
+        { id: "c3", name: "Carla Dias", quantity: 1 }
+      ], { description: "Guaraná, Coca e afins." }),
+      buffetItem("b3", "Salada de frutas", 2, [], { description: "Com mamão, banana e uva." }),
+      buffetItem("b4", "Guardanapos", 1, [{ id: "c4", name: "Diego Alves", quantity: 1 }])
+    ];
+  }
+
+  function worstBuffet() {
+    const longClaim = {
+      id: "c9",
+      name: "Maria Aparecida dos Santos Oliveira de Albuquerque Nascimento e Silva Pereira da Costa",
+      quantity: 97
+    };
+    return [
+      buffetItem(
+        "b1",
+        "Peru de Natal recheado com farofa de castanhas e frutas secas — receita da vó da organizadora",
+        99,
+        [longClaim],
+        {
+          description:
+            "Assado de 12 kg, já temperado e pronto para servir. Precisa de uma assadeira grande e alguém para buscar na padaria do bairro antes das 18h.",
+          image_url: "/og-default.png"
+        }
+      ),
+      buffetItem("b2", "Refrigerante", 3, [], { description: "Qualquer sabor." }),
+      buffetItem("b3", "Gelo", 1, [{ id: "c10", name: "🦊 Fox", quantity: 1 }]),
+      buffetItem("b4", "Copo descartável", 10, [
+        { id: "c11", name: "Đặng Thị Ngọc Hân", quantity: 4 },
+        { id: "c12", name: "J", quantity: 6 }
+      ])
+    ];
+  }
+
   function posterTable() {
     const base = {
       id: "00000000-0000-4000-8000-000000000001",
@@ -96,6 +165,7 @@
     };
 
     let participants = [];
+    let buffet = [];
     if (state === "worst") {
       participants = NAMES.map((name, i) => ({
         id: `p${i}`,
@@ -104,8 +174,10 @@
         note: NOTES[i % NOTES.length],
         position: i
       }));
+      buffet = worstBuffet();
     } else if (state === "one") {
       participants = [{ id: "p0", name: "Jo", paid: false, note: "", position: 0 }];
+      buffet = [buffetItem("b1", "Gelo", 1, [], { description: "Um saco de 5 kg." })];
     } else if (state === "many") {
       const pool = [
         "Maria Silva", "João Pereira", "Ana Beatriz Souza", "Carlos Eduardo Lima",
@@ -119,6 +191,13 @@
         note: i % 7 === 0 ? "Vai levar um convidado." : "",
         position: i
       }));
+      buffet = Array.from({ length: 18 }, (_, i) => buffetItem(
+        `b${i}`,
+        `Item do buffet ${i + 1} — ${pool[i % pool.length]}`,
+        4,
+        i % 3 === 0 ? [{ id: `c${i}`, name: pool[(i + 2) % pool.length], quantity: 1 }] : [],
+        { description: "Descrição curta do item para testar o card." }
+      ));
     } else if (state === "empty") {
       participants = [];
       base.title = "Vaquinha recém-criada";
@@ -138,6 +217,7 @@
         { id: "p2", name: "Carla Dias", paid: false, note: "", position: 2 },
         { id: "p3", name: "Diego Alves", paid: false, note: "", position: 3 }
       ];
+      buffet = demoBuffet();
       base.title = "Churrasco de fim de ano";
       base.subtitle = "Dezembro de 2026";
       base.installment_label = "1ª PARCELA";
@@ -151,8 +231,9 @@
       base.images = [];
     }
 
-    const table = { ...base, participants };
+    const table = { ...base, participants, buffet };
     table.summary = summarize(table);
+    table.buffet_summary = summarizeBuffet(buffet);
     return table;
   }
 
@@ -285,14 +366,39 @@
     try { path = new URL(raw, location.origin).pathname; } catch { /* mantém */ }
 
     if (path.startsWith("/api/public/")) {
+      const method = (init && init.method) || "GET";
+      let body = {};
+      try { body = init && init.body ? JSON.parse(init.body) : {}; } catch { /* ignora */ }
+      let claim = null;
+
       if (path.endsWith("/toggle")) {
-        let body = {};
-        try { body = init && init.body ? JSON.parse(init.body) : {}; } catch { /* ignora */ }
         const participant = poster.participants.find((p) => p.id === body.participantId);
         if (participant) participant.paid = !participant.paid;
         poster.summary = summarize(poster);
+      } else if (method === "POST" && /\/buffet\/[^/]+\/claim$/.test(path)) {
+        const itemId = path.split("/").slice(-2)[0];
+        const item = (poster.buffet || []).find((entry) => entry.id === itemId);
+        if (item && item.remaining > 0) {
+          const quantity = Math.min(item.remaining, Math.max(1, Math.round(Number(body.quantity) || 1)));
+          claim = { id: `c${Date.now()}`, name: body.name || "Convidado", quantity, token: "dev-token" };
+          item.claims.push(claim);
+          item.claimed += quantity;
+          item.remaining = Math.max(0, item.quantity - item.claimed);
+          poster.buffet_summary = summarizeBuffet(poster.buffet);
+        }
+      } else if (method === "DELETE" && /\/buffet\/claims\/[^/]+$/.test(path)) {
+        const claimId = path.split("/").pop();
+        for (const item of poster.buffet || []) {
+          const index = item.claims.findIndex((entry) => entry.id === claimId);
+          if (index < 0) continue;
+          item.claimed -= item.claims[index].quantity;
+          item.claims.splice(index, 1);
+          item.remaining = Math.max(0, item.quantity - item.claimed);
+          poster.buffet_summary = summarizeBuffet(poster.buffet);
+          break;
+        }
       }
-      return json({ table: poster });
+      return json({ table: poster, claim });
     }
     if (path === "/api/auth/me") return json({ user: DEMO_USER });
     if (path === "/api/tables") return json({ tables });
@@ -323,6 +429,56 @@
         return json({ ok: true });
       }
       return json({ participants: poster.participants });
+    }
+    if (/^\/api\/tables\/[^/]+\/buffet\/claims\/[^/]+$/.test(path)) {
+      const claimId = path.split("/").pop();
+      for (const item of poster.buffet || []) {
+        const index = item.claims.findIndex((entry) => entry.id === claimId);
+        if (index < 0) continue;
+        item.claimed -= item.claims[index].quantity;
+        item.claims.splice(index, 1);
+        item.remaining = Math.max(0, item.quantity - item.claimed);
+        break;
+      }
+      poster.buffet_summary = summarizeBuffet(poster.buffet);
+      return json({ buffet: poster.buffet });
+    }
+    if (/^\/api\/tables\/[^/]+\/buffet\/[^/]+$/.test(path)) {
+      const method = (init && init.method) || "GET";
+      const itemId = path.split("/").pop();
+      const index = (poster.buffet || []).findIndex((entry) => entry.id === itemId);
+      if (method === "DELETE" && index >= 0) {
+        poster.buffet.splice(index, 1);
+        poster.buffet_summary = summarizeBuffet(poster.buffet);
+      }
+      if (method === "PUT" && index >= 0) {
+        let body = {};
+        try { body = JSON.parse(init.body || "{}"); } catch { /* ignora */ }
+        const item = poster.buffet[index];
+        if (body.name !== undefined) item.name = body.name;
+        if (body.description !== undefined) item.description = body.description;
+        if (body.quantity !== undefined) {
+          item.quantity = Math.max(item.claimed, Math.round(Number(body.quantity) || 1));
+          item.remaining = Math.max(0, item.quantity - item.claimed);
+        }
+        if (body.image !== undefined) item.has_image = Boolean(body.image);
+        poster.buffet_summary = summarizeBuffet(poster.buffet);
+      }
+      return json({ buffet: poster.buffet });
+    }
+    if (/^\/api\/tables\/[^/]+\/buffet$/.test(path)) {
+      const method = (init && init.method) || "GET";
+      if (method === "POST") {
+        let body = {};
+        try { body = JSON.parse(init.body || "{}"); } catch { /* ignora */ }
+        const item = buffetItem(`b${Date.now()}`, body.name || "Novo item", Math.max(1, Math.round(Number(body.quantity) || 1)), [], {
+          description: body.description || "",
+          image_url: body.image || ""
+        });
+        poster.buffet.push(item);
+        poster.buffet_summary = summarizeBuffet(poster.buffet);
+      }
+      return json({ buffet: poster.buffet });
     }
     if (path === "/api/settings") {
       return json({

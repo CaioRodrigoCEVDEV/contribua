@@ -23,11 +23,29 @@
   const galleryCount = document.getElementById("gallery-count");
   const bulkCount = document.getElementById("bulk-count");
 
+  const blockBuffet = document.getElementById("block-buffet");
+  const buffetList = document.getElementById("buffet-list");
+  const buffetMeta = document.getElementById("buffet-meta");
+  const buffetForm = document.getElementById("buffet-form");
+  const buffetItemId = document.getElementById("buffet-item-id");
+  const buffetName = document.getElementById("buffet-name");
+  const buffetQuantity = document.getElementById("buffet-quantity");
+  const buffetDescription = document.getElementById("buffet-description");
+  const buffetSave = document.getElementById("buffet-save");
+  const buffetCancelEdit = document.getElementById("buffet-cancel-edit");
+  const buffetImageInput = document.getElementById("buffet-image-input");
+  const buffetImageThumb = document.getElementById("buffet-image-thumb");
+  const buffetImagePreview = document.getElementById("buffet-image-preview");
+  const buffetImageRemove = document.getElementById("buffet-image-remove");
+
   let mode = "create";
   let current = null;
   let headerImage = "";
   let lastFocused = null;
   let formSnapshot = "";
+  let buffetEditingId = "";
+  let buffetImageData = "";
+  let buffetImageDirty = false;
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -669,6 +687,215 @@
     }
   });
 
+  /* ---------- Buffet ---------- */
+
+  function setBuffet(buffet) {
+    if (current) current.buffet = buffet;
+    renderBuffet(buffet);
+    if (buffetEditingId && !buffet.some((item) => item.id === buffetEditingId)) {
+      resetBuffetForm();
+    }
+  }
+
+  function renderBuffet(items) {
+    const list = items || [];
+    buffetList.innerHTML = "";
+    if (!list.length) {
+      const empty = document.createElement("p");
+      empty.className = "buffet-admin-empty";
+      empty.textContent = "Nenhum item ainda. Adicione o primeiro abaixo.";
+      buffetList.appendChild(empty);
+    } else {
+      list.forEach((item) => buffetList.appendChild(buffetAdminItem(item)));
+    }
+    const units = list.reduce((sum, item) => sum + item.quantity, 0);
+    const claimed = list.reduce((sum, item) => sum + item.claimed, 0);
+    buffetMeta.textContent = list.length
+      ? `${list.length} ${list.length === 1 ? "item" : "itens"} · ${claimed} de ${units} ${units === 1 ? "unidade" : "unidades"}`
+      : "Nenhum item";
+  }
+
+  function buffetAdminItem(item) {
+    const el = document.createElement("article");
+    el.className = "buffet-admin-item";
+    el.dataset.id = item.id;
+    const pct = item.quantity > 0 ? Math.round((item.claimed / item.quantity) * 100) : 0;
+    const media = item.image_url
+      ? `<img src="${App.escape(item.image_url)}" alt="" loading="lazy">`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>`;
+    const claims = item.claims.map((claim) => `
+      <span class="buffet-claim-chip">${App.escape(claim.name)}${claim.quantity > 1 ? ` · ${claim.quantity}` : ""}
+        <button type="button" data-role="del-claim" data-claim-id="${claim.id}"
+          aria-label="Remover reserva de ${App.escape(claim.name)}" title="Remover reserva">×</button>
+      </span>`).join("");
+    el.innerHTML = `
+      <div class="buffet-admin-media">${media}</div>
+      <div class="buffet-admin-body">
+        <div class="buffet-admin-head">
+          <strong>${App.escape(item.name)}</strong>
+          <span class="pill${item.remaining === 0 ? "" : " gray"}">${item.claimed} de ${item.quantity}</span>
+        </div>
+        ${item.description ? `<p class="buffet-admin-desc">${App.escape(item.description)}</p>` : ""}
+        <div class="buffet-admin-progress" aria-hidden="true"><span style="width:${pct}%"></span></div>
+        ${claims ? `<div class="buffet-admin-claims">${claims}</div>` : `<span class="buffet-admin-none">Nenhuma reserva ainda</span>`}
+      </div>
+      <div class="buffet-admin-actions">
+        <button class="btn btn-sm" type="button" data-role="edit">Editar</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-role="del">Excluir</button>
+      </div>`;
+    return el;
+  }
+
+  function renderBuffetImagePreview(url) {
+    const has = Boolean(url);
+    buffetImageThumb.classList.toggle("has-image", has);
+    buffetImagePreview.hidden = !has;
+    buffetImageRemove.hidden = !has;
+    if (has) buffetImagePreview.src = url;
+    else buffetImagePreview.removeAttribute("src");
+  }
+
+  function resetBuffetForm() {
+    buffetEditingId = "";
+    buffetItemId.value = "";
+    buffetName.value = "";
+    buffetQuantity.value = "1";
+    buffetDescription.value = "";
+    buffetSave.textContent = "Adicionar item";
+    buffetCancelEdit.hidden = true;
+    buffetImageData = "";
+    buffetImageDirty = false;
+    buffetImageInput.value = "";
+    renderBuffetImagePreview("");
+  }
+
+  function startBuffetEdit(item) {
+    buffetEditingId = item.id;
+    buffetItemId.value = item.id;
+    buffetName.value = item.name;
+    buffetQuantity.value = String(item.quantity);
+    buffetDescription.value = item.description || "";
+    buffetSave.textContent = "Salvar item";
+    buffetCancelEdit.hidden = false;
+    buffetImageData = "";
+    buffetImageDirty = false;
+    renderBuffetImagePreview(item.image_url || "");
+    buffetName.focus();
+    buffetForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function saveBuffetItem() {
+    if (mode !== "edit" || !current) return;
+    const name = buffetName.value.trim();
+    if (!name) {
+      App.toast("Informe o nome do item.");
+      buffetName.focus();
+      return;
+    }
+    const quantity = Math.min(99, Math.max(1, Math.round(Number(buffetQuantity.value) || 1)));
+    const description = buffetDescription.value.trim();
+    const editing = Boolean(buffetEditingId);
+    const body = { name, description, quantity };
+    if (!editing || buffetImageDirty) body.image = buffetImageData;
+
+    buffetSave.disabled = true;
+    buffetSave.textContent = "Salvando...";
+    try {
+      const response = editing
+        ? await App.api(`/api/tables/${current.id}/buffet/${buffetEditingId}`, { method: "PUT", body })
+        : await App.api(`/api/tables/${current.id}/buffet`, { method: "POST", body });
+      setBuffet(response.buffet);
+      resetBuffetForm();
+      App.toast(editing ? "Item atualizado!" : "Item adicionado!");
+    } catch (error) {
+      App.toast(error.message);
+    } finally {
+      buffetSave.disabled = false;
+      buffetSave.textContent = buffetEditingId ? "Salvar item" : "Adicionar item";
+    }
+  }
+
+  buffetSave.addEventListener("click", saveBuffetItem);
+  buffetCancelEdit.addEventListener("click", resetBuffetForm);
+
+  buffetForm.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !event.target.matches('input:not([type="file"])')) return;
+    event.preventDefault();
+    saveBuffetItem();
+  });
+
+  buffetImageInput.addEventListener("change", async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      App.toast("Selecione um arquivo de imagem.");
+      return;
+    }
+    try {
+      buffetImageData = await fileToDataUrl(file, 800);
+      buffetImageDirty = true;
+      renderBuffetImagePreview(buffetImageData);
+    } catch (error) {
+      App.toast(error.message);
+    }
+  });
+
+  buffetImageRemove.addEventListener("click", () => {
+    buffetImageData = "";
+    buffetImageDirty = true;
+    renderBuffetImagePreview("");
+  });
+
+  buffetList.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-role]");
+    if (!button) return;
+    const card = button.closest(".buffet-admin-item");
+    if (!card || !current) return;
+    const item = (current.buffet || []).find((entry) => entry.id === card.dataset.id);
+    if (!item) return;
+
+    if (button.dataset.role === "edit") {
+      startBuffetEdit(item);
+      return;
+    }
+
+    if (button.dataset.role === "del") {
+      const ok = await App.confirm(`O item "${item.name}" e as reservas dele serão removidos.`, {
+        title: "Excluir item?",
+        confirmLabel: "Excluir",
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        const { buffet } = await App.api(`/api/tables/${current.id}/buffet/${item.id}`, { method: "DELETE" });
+        setBuffet(buffet);
+        App.toast("Item removido.");
+      } catch (error) {
+        App.toast(error.message);
+      }
+      return;
+    }
+
+    if (button.dataset.role === "del-claim") {
+      const claim = item.claims.find((entry) => entry.id === button.dataset.claimId);
+      if (!claim) return;
+      const ok = await App.confirm(`A reserva de ${claim.name} será removida.`, {
+        title: "Remover reserva?",
+        confirmLabel: "Remover",
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        const { buffet } = await App.api(`/api/tables/${current.id}/buffet/claims/${claim.id}`, { method: "DELETE" });
+        setBuffet(buffet);
+        App.toast("Reserva removida.");
+      } catch (error) {
+        App.toast(error.message);
+      }
+    }
+  });
+
   function updateBulkCount() {
     const names = form.elements.participants_bulk.value.split("\n").map((name) => name.trim()).filter(Boolean);
     bulkCount.textContent = "Um nome por linha.";
@@ -685,13 +912,15 @@
     mode = "create";
     current = null;
     editorTitle.textContent = "Nova tabela";
-    editorSub.textContent = "Defina os dados e adicione os participantes, um por linha.";
+    editorSub.textContent = "Defina os dados e adicione os participantes, um por linha. O buffet pode ser configurado depois de salvar.";
     blockBulk.hidden = false;
     blockManage.hidden = true;
     blockLocation.hidden = true;
+    blockBuffet.hidden = true;
     participantsMeta.hidden = false;
     deleteBtn.hidden = true;
     fillForm(null);
+    resetBuffetForm();
     openEditor();
   }
 
@@ -701,15 +930,18 @@
       mode = "edit";
       current = table;
       editorTitle.textContent = "Gerenciar tabela";
-      editorSub.textContent = "Edite os dados e os participantes. As mudanças nos participantes são salvas na hora.";
+      editorSub.textContent = "Edite os dados, os participantes e o buffet. As mudanças nos participantes e no buffet são salvas na hora.";
       blockBulk.hidden = true;
       blockManage.hidden = false;
       blockLocation.hidden = false;
+      blockBuffet.hidden = false;
       participantsMeta.hidden = false;
       deleteBtn.hidden = false;
       fillForm(table);
       renderParticipants(table.participants);
       renderGallery(table.images);
+      resetBuffetForm();
+      renderBuffet(table.buffet || []);
       openEditor();
     } catch (error) {
       App.toast(error.message);

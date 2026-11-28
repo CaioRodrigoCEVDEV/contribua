@@ -149,10 +149,10 @@
 
                 <label class="switch-row">
                   <span class="switch-copy">
-                    <b>Permitir marcação no link público</b>
-                    <small>Quem abrir o link pode marcar o próprio pagamento.</small>
+                    <b>Permitir ações no link público</b>
+                    <small>Quem abrir o link pode marcar o próprio pagamento e reservar itens do buffet.</small>
                   </span>
-                  <input type="checkbox" name="allow_public_edit" class="switch-input" aria-label="Permitir marcação no link público" checked>
+                  <input type="checkbox" name="allow_public_edit" class="switch-input" aria-label="Permitir ações no link público" checked>
                   <span class="switch" aria-hidden="true"></span>
                 </label>
               </section>
@@ -211,6 +211,53 @@
                 <small class="muted">Até 12 fotos. Aparecem na página pública e não saem no print.</small>
               </div>
               <div class="gallery-list" id="gallery-list"></div>
+            </div>
+          </section>
+
+          <section class="form-section buffet-section" id="block-buffet" hidden>
+            <div class="section-head">
+              <h3 class="section-title">Buffet</h3>
+              <span class="section-meta" id="buffet-meta">Nenhum item</span>
+            </div>
+            <p class="section-hint">Cadastre o que cada pessoa pode levar. No link público, o convidado reserva o item e escreve o próprio nome.</p>
+
+            <div class="buffet-admin" id="buffet-list"></div>
+
+            <div class="buffet-form" id="buffet-form" role="group" aria-label="Adicionar item ao buffet">
+              <input type="hidden" id="buffet-item-id">
+              <div class="row">
+                <label class="field"><span>Item</span>
+                  <input type="text" id="buffet-name" maxlength="80" placeholder="Ex.: Peru de Natal">
+                </label>
+                <label class="field"><span>Quantidade</span>
+                  <input type="number" id="buffet-quantity" min="1" max="99" step="1" value="1" inputmode="numeric">
+                </label>
+              </div>
+              <label class="field"><span>Descrição (opcional)</span>
+                <input type="text" id="buffet-description" maxlength="160" placeholder="Ex.: Assado de 4 kg, já temperado">
+              </label>
+              <div class="field">
+                <span>Foto do item (opcional)</span>
+                <div class="image-field image-field-compact">
+                  <div class="image-field-thumb" id="buffet-image-thumb">
+                    <svg class="image-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>
+                    <img id="buffet-image-preview" alt="" hidden>
+                  </div>
+                  <div class="image-field-body">
+                    <div class="image-field-actions">
+                      <label class="btn btn-sm image-field-pick">Escolher foto
+                        <input type="file" id="buffet-image-input" class="sr-only" accept="image/png,image/jpeg,image/webp,image/gif">
+                      </label>
+                      <button class="btn btn-sm btn-ghost" type="button" id="buffet-image-remove" hidden>Remover foto</button>
+                    </div>
+                    <small>Aparece no card do item no link público.</small>
+                  </div>
+                </div>
+              </div>
+              <div class="buffet-form-actions">
+                <button class="btn btn-ghost" type="button" id="buffet-cancel-edit" hidden>Cancelar edição</button>
+                <button class="btn btn-primary" type="button" id="buffet-save">Adicionar item</button>
+              </div>
             </div>
           </section>
         </div>

@@ -80,6 +80,33 @@ CREATE TABLE IF NOT EXISTS table_images (
 
 CREATE INDEX IF NOT EXISTS table_images_idx ON table_images (table_id, position);
 
+-- Buffet: itens que os convidados podem levar e as reservas feitas no link público.
+CREATE TABLE IF NOT EXISTS buffet_items (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_id    uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
+  name        text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  image       text NOT NULL DEFAULT '',
+  quantity    integer NOT NULL DEFAULT 1,
+  position    integer NOT NULL DEFAULT 0,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS buffet_items_table_idx ON buffet_items (table_id, position);
+
+CREATE TABLE IF NOT EXISTS buffet_claims (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_id    uuid NOT NULL REFERENCES buffet_items(id) ON DELETE CASCADE,
+  name       text NOT NULL,
+  quantity   integer NOT NULL DEFAULT 1,
+  token      text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE buffet_claims ADD COLUMN IF NOT EXISTS token text NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS buffet_claims_item_idx ON buffet_claims (item_id, created_at);
+
 -- Renomeia a coluna antiga (bancos já criados antes do rebrand para "Contribua").
 DO $$
 BEGIN

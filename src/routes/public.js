@@ -1,5 +1,7 @@
 import { Router } from "express";
-import { query } from "../db.js";
+import { randomUUID } from "node:crypto";
+import { pool, query } from "../db.js";
+import { loadBuffet, toQuantity, buffetSummary } from "../buffet.js";
 
 const router = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +19,7 @@ async function loadImages(table) {
   return rows.map((row) => ({ id: row.id, url: `/api/public/${table.slug}/images/${row.id}` }));
 }
 
-function publicShape(table, participants, images = []) {
+function publicShape(table, participants, images = [], buffet = []) {
   const total = participants.length;
   const paid = participants.filter((p) => p.paid).length;
   return {
@@ -42,8 +44,27 @@ function publicShape(table, participants, images = []) {
       received_cents: paid * table.installment_cents,
       pending_cents: (total - paid) * table.installment_cents
     },
-    participants: participants.map((p) => ({ id: p.id, name: p.name, paid: p.paid, note: p.note }))
+    participants: participants.map((p) => ({ id: p.id, name: p.name, paid: p.paid, note: p.note })),
+    buffet,
+    buffet_summary: buffetSummary(buffet)
   };
+}
+
+async function loadParticipants(tableId) {
+  const { rows } = await query(
+    "SELECT id, name, paid, note FROM participants WHERE table_id = $1 ORDER BY position, name",
+    [tableId]
+  );
+  return rows;
+}
+
+async function publicTable(table) {
+  return publicShape(
+    table,
+    await loadParticipants(table.id),
+    await loadImages(table),
+    await loadBuffet(table)
+  );
 }
 
 router.get("/:slug", async (req, res, next) => {
@@ -54,11 +75,7 @@ router.get("/:slug", async (req, res, next) => {
     );
     const table = tableRows[0];
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
-    const { rows } = await query(
-      "SELECT id, name, paid, note FROM participants WHERE table_id = $1 ORDER BY position, name",
-      [table.id]
-    );
-    res.json({ table: publicShape(table, rows, await loadImages(table)) });
+    res.json({ table: await publicTable(table) });
   } catch (error) {
     next(error);
   }
@@ -72,6 +89,24 @@ router.get("/:slug/images/:imageId", async (req, res, next) => {
          JOIN payment_tables t ON t.id = ti.table_id
         WHERE ti.id = $1 AND t.slug = $2`,
       [req.params.imageId, req.params.slug]
+    );
+    const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(rows[0]?.image || "");
+    if (!match) return res.status(404).end();
+    res.set("Cache-Control", "public, max-age=86400");
+    res.type(match[1]).send(Buffer.from(match[2], "base64"));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/:slug/buffet/:itemId/image", async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(req.params.itemId)) return res.status(404).end();
+    const { rows } = await query(
+      `SELECT bi.image FROM buffet_items bi
+         JOIN payment_tables t ON t.id = bi.table_id
+        WHERE bi.id = $1 AND t.slug = $2`,
+      [req.params.itemId, req.params.slug]
     );
     const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(rows[0]?.image || "");
     if (!match) return res.status(404).end();
@@ -100,11 +135,101 @@ router.post("/:slug/toggle", async (req, res, next) => {
     );
     if (!rows[0]) return res.status(404).json({ error: "Participante não encontrado." });
 
-    const { rows: all } = await query(
-      "SELECT id, name, paid, note FROM participants WHERE table_id = $1 ORDER BY position, name",
-      [table.id]
+    res.json({ table: await publicTable(table) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/:slug/buffet/:itemId/claim", async (req, res, next) => {
+  let client;
+  try {
+    const table = await loadBySlug(req.params.slug);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    if (!table.allow_public_edit) {
+      return res.status(403).json({ error: "Esta tabela não permite edição pelo link." });
+    }
+    if (!UUID_RE.test(req.params.itemId)) {
+      return res.status(404).json({ error: "Item não encontrado." });
+    }
+
+    const name = String(req.body?.name || "").trim().slice(0, 80);
+    if (!name) return res.status(400).json({ error: "Informe seu nome para reservar." });
+    const quantity = toQuantity(req.body?.quantity, 1);
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const { rows: itemRows } = await client.query(
+      "SELECT id, quantity FROM buffet_items WHERE id = $1 AND table_id = $2 FOR UPDATE",
+      [req.params.itemId, table.id]
     );
-    res.json({ table: publicShape(table, all, await loadImages(table)) });
+    const item = itemRows[0];
+    if (!item) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Item não encontrado." });
+    }
+
+    const { rows: sumRows } = await client.query(
+      "SELECT COALESCE(SUM(quantity), 0)::int AS claimed FROM buffet_claims WHERE item_id = $1",
+      [item.id]
+    );
+    const remaining = Math.max(0, item.quantity - sumRows[0].claimed);
+    if (remaining <= 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Este item já foi todo reservado." });
+    }
+    if (quantity > remaining) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: `Restam apenas ${remaining} ${remaining === 1 ? "unidade" : "unidades"} deste item.`
+      });
+    }
+
+    const token = randomUUID();
+    const { rows: claimRows } = await client.query(
+      "INSERT INTO buffet_claims (item_id, name, quantity, token) VALUES ($1, $2, $3, $4) RETURNING id, name, quantity",
+      [item.id, name, quantity, token]
+    );
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      claim: { ...claimRows[0], token },
+      table: await publicTable(table)
+    });
+  } catch (error) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
+    next(error);
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.delete("/:slug/buffet/claims/:claimId", async (req, res, next) => {
+  try {
+    const table = await loadBySlug(req.params.slug);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    if (!table.allow_public_edit) {
+      return res.status(403).json({ error: "Esta tabela não permite edição pelo link." });
+    }
+    if (!UUID_RE.test(req.params.claimId)) {
+      return res.status(404).json({ error: "Reserva não encontrada." });
+    }
+
+    const token = String(req.body?.token || "").trim();
+    if (!token) {
+      return res.status(403).json({ error: "Só é possível cancelar reservas feitas neste navegador." });
+    }
+
+    const { rowCount } = await query(
+      `DELETE FROM buffet_claims
+        WHERE id = $1
+          AND token = $2
+          AND item_id IN (SELECT id FROM buffet_items WHERE table_id = $3)`,
+      [req.params.claimId, token, table.id]
+    );
+    if (!rowCount) return res.status(404).json({ error: "Reserva não encontrada." });
+
+    res.json({ table: await publicTable(table) });
   } catch (error) {
     next(error);
   }

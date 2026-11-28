@@ -4,6 +4,7 @@ import { requireAuth } from "../auth.js";
 import { uniqueSlug } from "../slug.js";
 import { decryptSecret } from "../crypto.js";
 import { generateWhatsappMessage } from "../openai.js";
+import { loadBuffet, toQuantity } from "../buffet.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -201,6 +202,13 @@ router.post("/:id/duplicate", async (req, res, next) => {
       [table.id, source.id]
     );
 
+    await client.query(
+      `INSERT INTO buffet_items (table_id, name, description, image, quantity, position)
+       SELECT $1, name, description, image, quantity, position
+         FROM buffet_items WHERE table_id = $2 ORDER BY position, created_at`,
+      [table.id, source.id]
+    );
+
     await client.query("COMMIT");
     res.status(201).json({ table: { ...withStats(table), participants: await loadParticipants(table.id) } });
   } catch (error) {
@@ -219,7 +227,8 @@ router.get("/:id", async (req, res, next) => {
       table: {
         ...withStats(table),
         participants: await loadParticipants(table.id),
-        images: await loadImages(table)
+        images: await loadImages(table),
+        buffet: await loadBuffet(table)
       }
     });
   } catch (error) {
@@ -436,6 +445,132 @@ router.delete("/:id/images/:imageId", async (req, res, next) => {
     if (!UUID_RE.test(req.params.imageId)) return res.status(404).json({ error: "Imagem não encontrada." });
     await query("DELETE FROM table_images WHERE id = $1 AND table_id = $2", [req.params.imageId, table.id]);
     res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/* ---------- Buffet (configuração do organizador) ---------- */
+
+router.post("/:id/buffet", async (req, res, next) => {
+  try {
+    const table = await loadOwned(req.params.id, req.userId);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+
+    const name = String(req.body?.name || "").trim().slice(0, 80);
+    if (!name) return res.status(400).json({ error: "Informe o nome do item." });
+    const description = String(req.body?.description || "").trim().slice(0, 160);
+    const quantity = toQuantity(req.body?.quantity, 1);
+    const image = sanitizeImage(req.body?.image, "");
+
+    const { rows: countRows } = await query(
+      "SELECT COUNT(*)::int AS n FROM buffet_items WHERE table_id = $1",
+      [table.id]
+    );
+    if (countRows[0].n >= 30) {
+      return res.status(400).json({ error: "Limite de 30 itens no buffet." });
+    }
+
+    const { rows: posRows } = await query(
+      "SELECT COALESCE(MAX(position), -1) + 1 AS next FROM buffet_items WHERE table_id = $1",
+      [table.id]
+    );
+    await query(
+      `INSERT INTO buffet_items (table_id, name, description, image, quantity, position)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [table.id, name, description, image, quantity, posRows[0].next]
+    );
+
+    res.status(201).json({ buffet: await loadBuffet(table) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/:id/buffet/:itemId", async (req, res, next) => {
+  try {
+    const table = await loadOwned(req.params.id, req.userId);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    if (!UUID_RE.test(req.params.itemId)) return res.status(404).json({ error: "Item não encontrado." });
+
+    const { rows } = await query(
+      "SELECT * FROM buffet_items WHERE id = $1 AND table_id = $2",
+      [req.params.itemId, table.id]
+    );
+    const existing = rows[0];
+    if (!existing) return res.status(404).json({ error: "Item não encontrado." });
+
+    const name = req.body?.name === undefined
+      ? existing.name
+      : String(req.body.name).trim().slice(0, 80);
+    if (!name) return res.status(400).json({ error: "Informe o nome do item." });
+    const description = req.body?.description === undefined
+      ? existing.description
+      : String(req.body.description).trim().slice(0, 160);
+    const quantity = req.body?.quantity === undefined
+      ? existing.quantity
+      : toQuantity(req.body.quantity, existing.quantity);
+    const image = req.body?.image === undefined
+      ? existing.image
+      : sanitizeImage(req.body.image, existing.image);
+
+    const { rows: claimRows } = await query(
+      "SELECT COALESCE(SUM(quantity), 0)::int AS claimed FROM buffet_claims WHERE item_id = $1",
+      [existing.id]
+    );
+    const claimed = claimRows[0].claimed;
+    if (quantity < claimed) {
+      return res.status(400).json({
+        error: `Já existem ${claimed} unidades reservadas. A quantidade não pode ser menor que isso.`
+      });
+    }
+
+    await query(
+      `UPDATE buffet_items
+          SET name = $1, description = $2, image = $3, quantity = $4
+        WHERE id = $5 AND table_id = $6`,
+      [name, description, image, quantity, existing.id, table.id]
+    );
+
+    res.json({ buffet: await loadBuffet(table) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/:id/buffet/claims/:claimId", async (req, res, next) => {
+  try {
+    const table = await loadOwned(req.params.id, req.userId);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    if (!UUID_RE.test(req.params.claimId)) return res.status(404).json({ error: "Reserva não encontrada." });
+
+    const { rowCount } = await query(
+      `DELETE FROM buffet_claims
+        WHERE id = $1
+          AND item_id IN (SELECT id FROM buffet_items WHERE table_id = $2)`,
+      [req.params.claimId, table.id]
+    );
+    if (!rowCount) return res.status(404).json({ error: "Reserva não encontrada." });
+
+    res.json({ buffet: await loadBuffet(table) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/:id/buffet/:itemId", async (req, res, next) => {
+  try {
+    const table = await loadOwned(req.params.id, req.userId);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    if (!UUID_RE.test(req.params.itemId)) return res.status(404).json({ error: "Item não encontrado." });
+
+    const { rowCount } = await query(
+      "DELETE FROM buffet_items WHERE id = $1 AND table_id = $2",
+      [req.params.itemId, table.id]
+    );
+    if (!rowCount) return res.status(404).json({ error: "Item não encontrado." });
+
+    res.json({ buffet: await loadBuffet(table) });
   } catch (error) {
     next(error);
   }

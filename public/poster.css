@@ -80,10 +80,10 @@ body {
 .hero-pin { display:block; width:clamp(56px,6vw,88px); height:clamp(56px,6vw,88px); flex-shrink:0; color:#16d97e; }
 .hero-pin svg { width:100%; height:100%; display:block; }
 .hero-bg { position:absolute; inset:0; background-size:cover; background-position:center; background-repeat:no-repeat; }
-.eyebrow { color:var(--green); font-size:clamp(20px,2.5vw,36px); font-weight:900; letter-spacing:1px; }
-h1 { margin:0; font-size:clamp(30px,4.3vw,58px); line-height:1.05; font-weight:900; letter-spacing:-1.5px; }
-.season { display:flex; align-items:center; gap:14px; margin-top:12px; font-size:clamp(16px,2vw,26px); letter-spacing:5px; }
-.season i { display:inline-block; width:120px; height:4px; background:var(--green); border-radius:4px; }
+.eyebrow { color:var(--green); font-size:11px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+h1 { margin:0; font-size:clamp(34px,4.6vw,64px); line-height:1; font-weight:800; letter-spacing:-.04em; }
+.season { display:flex; align-items:center; gap:10px; margin-top:10px; color:#cfe8de; font-size:15px; letter-spacing:0; }
+.season i { display:inline-block; width:80px; height:3px; background:var(--green); border-radius:3px; }
 .dashboard { display:grid; grid-template-columns:minmax(0, 1fr) 375px; gap:18px; padding:18px; }
 .table-wrap { min-width:0; overflow-x:auto; align-self:start; border:1px solid #e4ebea; border-radius:14px; background:white; }
 table { border-collapse:collapse; width:100%; min-width:650px; font-size:16px; }

@@ -38,14 +38,14 @@
 }
 .buffet-back:active { transform: scale(.98); }
 .buffet-back:focus-visible { outline: 3px solid #4fd79a; outline-offset: 3px; }
-.buffet-eyebrow { color: #4fd79a; font-size: 11px; font-weight: 800; letter-spacing: .18em; }
+.buffet-eyebrow { color: #4fd79a; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 
 .buffet-hero-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
 .buffet-hero-copy h1 {
   margin: 0; font-size: clamp(34px, 4.6vw, 64px); font-weight: 800;
   line-height: 1; letter-spacing: -.04em;
 }
-.buffet-hero-copy p { margin: 10px 0 0; max-width: 62ch; color: #c7ded4; font-size: 16px; line-height: 1.5; }
+.buffet-hero-copy p { margin: 10px 0 0; max-width: 62ch; color: #c7ded4; font-size: 15px; line-height: 1.5; }
 
 .buffet-progress-card {
   display: grid; gap: 2px; min-width: 148px; padding: 16px 20px;
@@ -142,7 +142,6 @@
   .buffet-hero { padding: 22px 0 30px; }
   .buffet-topline { margin-bottom: 22px; }
   .buffet-hero-head { align-items: flex-start; }
-  .buffet-hero-copy h1 { font-size: 38px; }
   .buffet-progress-card { text-align: left; }
   .buffet-page-main { padding: 20px 0 32px; }
   .buffet-index { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -156,7 +155,6 @@
   .buffet-index .buffet-group-tile:last-child:nth-child(odd) { grid-column: auto; }
 }
 @media (max-width: 520px) {
-  .buffet-hero-copy h1 { font-size: 34px; }
   .buffet-hero-copy p { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {

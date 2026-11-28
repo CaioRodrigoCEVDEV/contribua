@@ -1,4 +1,4 @@
-const CACHE = "contribua-v12";
+const CACHE = "contribua-v13";
 const ASSETS = [
   "/",
   "/dashboard",

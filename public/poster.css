@@ -65,11 +65,13 @@ body {
   background: #f8faf9; box-shadow: 0 14px 40px #09291b1c;
 }
 .poster.poster-hero {
-  border-width: 1px; border-color: rgba(6,59,44,.10);
-  border-radius: 24px;
-  box-shadow: 0 24px 70px rgba(6,59,44,.14);
+  position: static; left: auto; width: 100%; max-width: none;
+  transform: none; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none;
 }
-[data-theme="dark"] .poster.poster-hero { border-color: rgba(255,255,255,.08); box-shadow: 0 24px 70px rgba(0,0,0,.45); }
+.poster-hero .hero {
+  padding: 25px max(18px, calc((100% - 1400px) / 2));
+}
 .hero {
   min-height: 185px; position: relative; display: flex; align-items: center;
   padding: 25px 4%; color: white; overflow: hidden;
@@ -469,6 +471,7 @@ td:nth-child(4) { text-align:center; min-width:125px; color:#6d747b; }
     border: 0; border-radius: 0; box-shadow: none;
   }
   .poster.poster-hero { border: 0; border-radius: 0; box-shadow: none; }
+  .poster-hero .hero { padding: 18px 16px; }
   .payment-section { padding: 20px 12px 84px; }
   .payment-head { margin-bottom: 14px; }
   .hero { min-height: auto; padding: 18px 16px; }

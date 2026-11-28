@@ -289,7 +289,7 @@
 
   function fitPoster() {
     const stage = document.querySelector(".poster-stage");
-    if (window.innerWidth <= 820) {
+    if (window.innerWidth <= 820 || poster.classList.contains("poster-hero")) {
       stage.style.height = "";
       return;
     }

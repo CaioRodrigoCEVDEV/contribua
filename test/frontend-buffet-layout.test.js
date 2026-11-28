@@ -52,6 +52,21 @@ test("índice da página do buffet também não estoura no celular", async () =>
   assert.match(js, /buffet-tile-label/);
 });
 
+test("hero da contribuição ocupa toda a largura da tela", async () => {
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+  const js = await readFile(join(root, "public", "poster.js"), "utf8");
+
+  const hero = ruleBody(css, ".poster.poster-hero");
+  assert.match(hero, /position:\s*static/);
+  assert.match(hero, /width:\s*100%/);
+  assert.match(hero, /border:\s*0/);
+
+  const content = ruleBody(css, ".poster-hero .hero");
+  assert.match(content, /max\(18px,\s*calc\(\(100% - 1400px\) \/ 2\)\)/);
+
+  assert.match(js, /poster\.classList\.contains\("poster-hero"\)/);
+});
+
 test("nomes longos de itens não vazam dos cards", async () => {
   const poster = await readFile(join(root, "public", "poster.css"), "utf8");
   const platform = await readFile(join(root, "public", "platform.css"), "utf8");

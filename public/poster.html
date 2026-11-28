@@ -28,15 +28,19 @@
 <body>
   <section class="buffet" id="buffet" hidden>
     <div class="buffet-inner">
-      <div class="buffet-head">
-        <div>
-          <h2 class="buffet-title">Buffet</h2>
-          <p class="buffet-sub">Veja o que cada grupo precisa e reserve o que você vai levar.</p>
+      <div class="buffet-summary-card">
+        <div class="buffet-head">
+          <div class="buffet-head-copy">
+            <h2 class="buffet-title">Buffet</h2>
+            <p class="buffet-sub">Veja o que cada grupo precisa e reserve o que você vai levar.</p>
+          </div>
+          <span class="buffet-progress" id="buffet-progress">0 de 0</span>
         </div>
-        <span class="buffet-progress" id="buffet-progress">0 de 0</span>
+        <div class="buffet-group-chips" id="buffet-groups"></div>
+        <div class="buffet-foot">
+          <a class="buffet-open" id="buffet-open" href="#">Ver buffet completo <span aria-hidden="true">→</span></a>
+        </div>
       </div>
-      <div class="buffet-group-chips" id="buffet-groups"></div>
-      <a class="buffet-open" id="buffet-open" href="#">Ver buffet completo <span aria-hidden="true">→</span></a>
     </div>
   </section>
 

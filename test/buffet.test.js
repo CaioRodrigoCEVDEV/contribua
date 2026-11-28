@@ -197,6 +197,7 @@ test("pôster mostra o resumo do buffet no topo, acima da tabela", async () => {
   assert.match(html, /id="buffet-groups"/);
   assert.match(html, /id="buffet-open"/);
   assert.match(html, /id="buffet-progress"/);
+  assert.match(html, /buffet-summary-card/);
   const buffetIndex = html.indexOf('id="buffet"');
   const stageIndex = html.indexOf('class="poster-stage"');
   assert.ok(buffetIndex >= 0 && stageIndex >= 0 && buffetIndex < stageIndex, "buffet deve vir antes da tabela");
@@ -208,6 +209,7 @@ test("pôster mostra o resumo do buffet no topo, acima da tabela", async () => {
   assert.match(js, /buffet-open/);
 
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
+  assert.match(css, /\.buffet-summary-card\s*\{/);
   assert.match(css, /\.buffet-group-chips\s*\{/);
   assert.match(css, /\.buffet-open\s*\{/);
 });

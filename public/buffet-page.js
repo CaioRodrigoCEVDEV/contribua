@@ -446,27 +446,43 @@
     }
   });
 
-  /* ---------- Lista para imprimir / compartilhar ---------- */
+  /* ---------- Lista para compartilhar ---------- */
 
+  /* Linhas curtas para o texto não quebrar em telas estreitas: um item por
+     linha, sem sufixo repetido e com blocos de "confirmado" e "falta". */
   function listText() {
     const items = tableItems();
+    const claimed = items.filter(hasContributor);
+    const missing = items.filter((item) => !hasContributor(item));
     const lines = [`🍽️ ${table.title || "Buffet"}`];
     if (table.subtitle) lines.push(table.subtitle);
     lines.push("");
 
-    groupedItems(items).forEach(({ group, items: groupItems }) => {
-      lines.push(`${group.icon} ${group.label}`);
-      groupItems.forEach((item) => {
-        const names = claimsOf(item).map((claim) => claim.name);
-        lines.push(`• ${item.name} — ${names.length ? names.join(", ") : "ainda sem contribuinte"}`);
+    if (claimed.length) {
+      lines.push("*✅ Já confirmado*");
+      groupedItems(claimed).forEach(({ items: groupItems }) => {
+        groupItems.forEach((item) => {
+          const names = claimsOf(item).map((claim) => claim.name).join(", ");
+          lines.push(`• ${item.name} · ${names}`);
+        });
       });
       lines.push("");
-    });
+    }
 
-    const missing = items.filter((item) => !hasContributor(item)).length;
-    lines.push(missing
-      ? `Faltando: ${missing} ${missing === 1 ? "item" : "itens"} sem contribuinte.`
-      : "Todos os itens já têm alguém para levar.");
+    if (missing.length) {
+      lines.push(`*⭕ Falta preencher (${missing.length})*`);
+      groupedItems(missing).forEach(({ items: groupItems }) => {
+        groupItems.forEach((item) => lines.push(`• ${item.name}`));
+      });
+      lines.push("");
+    } else if (items.length) {
+      lines.push("🎉 Todos os itens já têm alguém para levar.");
+      lines.push("");
+    }
+
+    lines.push(items.length
+      ? `${claimed.length} de ${items.length} ${items.length === 1 ? "item" : "itens"} com alguém`
+      : "Nenhum item cadastrado ainda.");
     lines.push(`Gerado em ${new Date().toLocaleDateString("pt-BR")} · Contribua`);
     return lines.join("\n");
   }
@@ -533,7 +549,8 @@
       const file = new File([blob], `buffet-${slug}.png`, { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: `Buffet — ${table.title || ""}`, text: listText() });
+          /* Só o arquivo: o texto junto vira legenda e o WhatsApp corta em ~1024 caracteres. */
+          await navigator.share({ files: [file], title: `Buffet — ${table.title || ""}` });
           return;
         } catch (error) {
           if (error && error.name === "AbortError") return;
@@ -574,12 +591,27 @@
     App.toast(copied ? "Lista copiada!" : "Não foi possível copiar.");
   }
 
+  async function sendTextToWhatsApp() {
+    const text = listText();
+    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isMobile && navigator.share) {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch (error) {
+        if (error && error.name === "AbortError") return;
+      }
+    }
+    const base = isMobile ? "https://wa.me/" : "https://web.whatsapp.com/send";
+    window.open(`${base}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  }
+
   function openShare() {
     if (!shareModal) return;
     shareOrigin = document.activeElement;
     shareModal.hidden = false;
     document.body.style.overflow = "hidden";
-    const primary = shareModal.querySelector('[data-share="image"]');
+    const primary = shareModal.querySelector('[data-share="text"]');
     if (primary) primary.focus();
   }
 
@@ -613,6 +645,9 @@
     try {
       if (action === "copy") {
         await copyList();
+        closeShare();
+      } else if (action === "text") {
+        await sendTextToWhatsApp();
         closeShare();
       } else if (action === "image") {
         await generateImage();

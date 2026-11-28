@@ -292,8 +292,18 @@ test("página dedicada do buffet agrupa, filtra e reserva os itens", async () =>
   assert.match(js, /body: \{ token: stored\.token \}/);
   assert.match(js, /is-mine/);
   assert.match(js, /grupo-\$\{group\.id\}/);
+  assert.match(js, /function sendTextToWhatsApp/);
+  assert.match(js, /action === "text"/);
+  assert.match(js, /Falta preencher/);
+  assert.match(js, /Já confirmado/);
+  assert.doesNotMatch(js, /ainda sem contribuinte/);
+  assert.doesNotMatch(js, /text: listText\(\)/);
   assert.doesNotMatch(js, /item\.quantity/);
   assert.doesNotMatch(js, /item\.remaining/);
+
+  assert.match(html, /data-share="text"/);
+  assert.match(html, /data-share="image"/);
+  assert.match(html, /Compartilhar lista/);
 
   const css = await readFile(join(root, "public", "buffet-page.css"), "utf8");
   assert.match(css, /\.buffet-group\s*\{/);

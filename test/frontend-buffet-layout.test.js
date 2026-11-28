@@ -52,6 +52,20 @@ test("índice da página do buffet também não estoura no celular", async () =>
   assert.match(js, /buffet-tile-label/);
 });
 
+test("local e pagamentos usam o mesmo card sutil do buffet", async () => {
+  const html = await readFile(join(root, "public", "poster.html"), "utf8");
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+
+  assert.match(html, /page-section-card place-card/);
+  assert.match(html, /page-section-card payment-card/);
+  assert.match(html, /id="place-title"/);
+  assert.match(html, /id="payment-dashboard-slot"/);
+
+  assert.match(css, /\.buffet-summary-card,\s*\.page-section-card\s*\{/);
+  assert.match(css, /\[data-theme="dark"\] \.payment-section \.table-wrap/);
+  assert.match(css, /\[data-theme="dark"\] \.payment-section \.card/);
+});
+
 test("hero da contribuição ocupa toda a largura da tela", async () => {
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
   const js = await readFile(join(root, "public", "poster.js"), "utf8");

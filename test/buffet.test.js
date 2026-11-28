@@ -247,7 +247,7 @@ test("título do evento fica acima do buffet e pagamentos no final", async () =>
   assert.match(js, /poster\.appendChild\(dashboard\)/);
 
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
-  assert.match(css, /\.buffet-summary-card\s*\{/);
+  assert.match(css, /\.buffet-summary-card,\s*\.page-section-card\s*\{/);
   assert.match(css, /\.buffet-group-grid\s*\{/);
   assert.match(css, /\.buffet-group-tile\s*\{/);
   assert.match(css, /\.buffet-open\s*\{/);

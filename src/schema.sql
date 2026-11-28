@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 
+-- Acesso de colaborador: usuários com role 'buffet' pertencem a um organizador
+-- (owner_id) e só podem gerenciar itens do buffet das tabelas liberadas.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'owner';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES users(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS users_owner_idx ON users (owner_id) WHERE owner_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS payment_tables (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id            uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -45,6 +51,16 @@ CREATE TABLE IF NOT EXISTS participants (
 
 CREATE INDEX IF NOT EXISTS participants_table_idx ON participants (table_id, position);
 CREATE INDEX IF NOT EXISTS payment_tables_user_idx ON payment_tables (user_id, created_at DESC);
+
+-- Tabelas cujo buffet um colaborador pode gerenciar (ver users.role).
+CREATE TABLE IF NOT EXISTS buffet_editors (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  table_id   uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, table_id)
+);
+
+CREATE INDEX IF NOT EXISTS buffet_editors_table_idx ON buffet_editors (table_id);
 
 -- Garante a coluna updated_at em bancos criados antes desta versão.
 ALTER TABLE payment_tables ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();

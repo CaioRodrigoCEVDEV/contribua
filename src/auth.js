@@ -39,3 +39,37 @@ export function requireAuth(req, res, next) {
     return res.status(401).json({ error: "Sessão inválida ou expirada." });
   }
 }
+
+/*
+ * Colaboradores (role "buffet") podem entrar, mas só gerenciam o buffet das
+ * tabelas liberadas. O papel vem do banco a cada requisição para que revogar
+ * um acesso valha imediatamente, sem esperar o token expirar.
+ */
+export function accountLoader(query) {
+  return async (req, res, next) => {
+    try {
+      const { rows } = await query(
+        "SELECT id, role, owner_id FROM users WHERE id = $1",
+        [req.userId]
+      );
+      const user = rows[0];
+      if (!user) return res.status(401).json({ error: "Usuário não encontrado." });
+      const collaborator = user.role === "buffet";
+      req.account = {
+        id: user.id,
+        role: collaborator ? "buffet" : "owner",
+        ownerId: collaborator && user.owner_id ? user.owner_id : user.id
+      };
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function requireOwner(req, res, next) {
+  if (!req.account || req.account.role !== "owner") {
+    return res.status(403).json({ error: "Apenas o organizador da campanha pode fazer isso." });
+  }
+  next();
+}

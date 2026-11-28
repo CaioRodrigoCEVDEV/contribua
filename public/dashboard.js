@@ -49,6 +49,7 @@
   let buffetImageDirty = false;
   let buffetImageShown = "";
   let buffetCategoryDirty = false;
+  let tablesCache = [];
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -128,6 +129,7 @@
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (!settingsModal.hidden) { closeSettings(); return; }
+    if (!teamModal.hidden) { closeTeam(); return; }
     if (editorEl.classList.contains("open") && !document.querySelector(".modal-overlay")) {
       event.preventDefault();
       requestClose();
@@ -172,9 +174,183 @@
     }
   });
 
+  /* ---------- Equipe do buffet (acessos restritos) ---------- */
+
+  const teamModal = document.getElementById("team-modal");
+  const teamForm = document.getElementById("team-form");
+  const teamList = document.getElementById("team-list");
+  const teamTablesEl = document.getElementById("team-tables");
+  const teamFormTitle = document.getElementById("team-form-title");
+  const teamSave = document.getElementById("team-save");
+  const teamReset = document.getElementById("team-reset");
+  const teamPasswordHint = document.getElementById("team-password-hint");
+
+  let teamEditingId = "";
+  let teamCollaborators = [];
+
+  function teamEventName(id) {
+    const table = tablesCache.find((entry) => entry.id === id);
+    return table ? table.title : "Evento removido da conta";
+  }
+
+  function renderTeamTables(selected) {
+    if (!tablesCache.length) {
+      teamTablesEl.innerHTML = `<p class="team-empty">Você ainda não tem eventos. Crie uma tabela primeiro.</p>`;
+      return;
+    }
+    teamTablesEl.innerHTML = tablesCache.map((table) => `
+      <label class="team-table-option">
+        <input type="checkbox" name="table_ids" value="${table.id}" ${selected.includes(table.id) ? "checked" : ""}>
+        <span>${App.escape(table.title)}</span>
+      </label>`).join("");
+  }
+
+  function renderTeamList(collaborators) {
+    if (!collaborators.length) {
+      teamList.innerHTML = `<p class="team-empty">Nenhum colaborador ainda. Crie o primeiro abaixo.</p>`;
+      return;
+    }
+    teamList.innerHTML = collaborators.map((collaborator) => {
+      const ids = Array.isArray(collaborator.table_ids) ? collaborator.table_ids : [];
+      const events = ids.length
+        ? ids.map((id) => `<span class="pill gray">${App.escape(teamEventName(id))}</span>`).join("")
+        : `<span class="pill red">Sem evento liberado</span>`;
+      return `
+        <article class="team-item" data-id="${collaborator.id}">
+          <div class="team-item-body">
+            <strong>${App.escape(collaborator.name)}</strong>
+            <span>${App.escape(collaborator.email)}</span>
+            <div class="team-item-tables">${events}</div>
+          </div>
+          <div class="team-item-actions">
+            <button class="btn btn-sm" type="button" data-role="edit">Editar</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-role="remove">Remover</button>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  function resetTeamForm() {
+    teamEditingId = "";
+    teamForm.reset();
+    teamForm.elements.email.disabled = false;
+    teamFormTitle.textContent = "Novo colaborador";
+    teamSave.textContent = "Criar acesso";
+    teamReset.hidden = true;
+    teamPasswordHint.textContent = "Defina a senha e repasse junto com o e-mail. Ao editar, deixe em branco para manter.";
+    renderTeamTables([]);
+  }
+
+  function startTeamEdit(collaborator) {
+    teamEditingId = collaborator.id;
+    teamForm.elements.name.value = collaborator.name;
+    teamForm.elements.email.value = collaborator.email;
+    teamForm.elements.email.disabled = true;
+    teamForm.elements.password.value = "";
+    teamForm.elements.password.placeholder = "Deixe em branco para manter";
+    teamPasswordHint.textContent = "Deixe a senha em branco para manter a atual.";
+    teamFormTitle.textContent = `Editando ${collaborator.name}`;
+    teamSave.textContent = "Salvar alterações";
+    teamReset.hidden = false;
+    renderTeamTables(Array.isArray(collaborator.table_ids) ? collaborator.table_ids : []);
+    teamForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function refreshTeam() {
+    const { collaborators } = await App.api("/api/collaborators");
+    teamCollaborators = collaborators;
+    renderTeamList(collaborators);
+  }
+
+  async function openTeam() {
+    try {
+      const { tables } = await App.api("/api/tables");
+      tablesCache = tables;
+      await refreshTeam();
+      resetTeamForm();
+      teamModal.hidden = false;
+      teamForm.elements.name.focus();
+    } catch (error) {
+      App.toast(error.message);
+    }
+  }
+
+  function closeTeam() {
+    teamModal.hidden = true;
+  }
+
+  document.getElementById("team-button").addEventListener("click", openTeam);
+  document.getElementById("team-cancel").addEventListener("click", closeTeam);
+  teamReset.addEventListener("click", resetTeamForm);
+  teamModal.addEventListener("click", (event) => { if (event.target === teamModal) closeTeam(); });
+
+  teamForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const selected = Array.from(teamForm.querySelectorAll('input[name="table_ids"]:checked')).map((el) => el.value);
+    if (!selected.length) {
+      App.toast("Marque ao menos um evento para o colaborador.");
+      return;
+    }
+    const body = {
+      name: teamForm.elements.name.value.trim(),
+      table_ids: selected
+    };
+    const password = teamForm.elements.password.value;
+    if (password) body.password = password;
+
+    teamSave.disabled = true;
+    try {
+      if (teamEditingId) {
+        await App.api(`/api/collaborators/${teamEditingId}`, { method: "PUT", body });
+        App.toast("Acesso atualizado!");
+      } else {
+        body.email = teamForm.elements.email.value.trim();
+        await App.api("/api/collaborators", { method: "POST", body });
+        App.toast("Acesso criado! Repasse o e-mail e a senha.");
+      }
+      resetTeamForm();
+      await refreshTeam();
+    } catch (error) {
+      App.toast(error.message);
+    } finally {
+      teamSave.disabled = false;
+    }
+  });
+
+  teamList.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-role]");
+    if (!button) return;
+    const item = button.closest(".team-item");
+    const collaborator = item && teamCollaborators.find((entry) => entry.id === item.dataset.id);
+    if (!collaborator) return;
+
+    if (button.dataset.role === "edit") {
+      startTeamEdit(collaborator);
+      return;
+    }
+
+    const ok = await App.confirm(
+      `O acesso de ${collaborator.name} será removido e a senha deixará de funcionar imediatamente. Os itens que essa pessoa cadastrou continuam na lista.`,
+      { title: "Remover acesso?", confirmLabel: "Remover", danger: true }
+    );
+    if (!ok) return;
+    try {
+      await App.api(`/api/collaborators/${collaborator.id}`, { method: "DELETE" });
+      App.toast("Acesso removido.");
+      if (teamEditingId === collaborator.id) resetTeamForm();
+      await refreshTeam();
+    } catch (error) {
+      App.toast(error.message);
+    }
+  });
+
   App.currentUser().then((user) => {
     if (!user) {
       window.location.replace("/");
+      return;
+    }
+    if (user.role === "buffet") {
+      window.location.replace("/buffet-admin");
       return;
     }
     document.getElementById("who").textContent = user.name;
@@ -191,6 +367,7 @@
   async function loadTables() {
     try {
       const { tables } = await App.api("/api/tables");
+      tablesCache = tables;
       renderCards(tables);
     } catch (error) {
       App.toast(error.message);
@@ -580,39 +757,7 @@
     else headerPreviewImg.removeAttribute("src");
   }
 
-  async function fileToDataUrl(file, startDim = 900) {
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
-      reader.onload = () => resolve(reader.result);
-      reader.readAsDataURL(file);
-    });
-    const img = await new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("Arquivo de imagem inválido."));
-      image.src = dataUrl;
-    });
-    const keepAlpha = /png|webp/i.test(file.type);
-    const mime = keepAlpha ? "image/png" : "image/jpeg";
-    let maxDim = startDim;
-    let result = "";
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      const width = Math.max(1, Math.round(img.width * scale));
-      const height = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!keepAlpha) { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, width, height); }
-      ctx.drawImage(img, 0, 0, width, height);
-      result = canvas.toDataURL(mime, 0.85);
-      if (result.length <= 2_000_000) return result;
-      maxDim = Math.round(maxDim * 0.75);
-    }
-    return result;
-  }
+  const fileToDataUrl = (file, startDim = 900) => App.imageToDataUrl(file, startDim);
 
   headerImageInput.addEventListener("change", async (event) => {
     const file = event.target.files && event.target.files[0];

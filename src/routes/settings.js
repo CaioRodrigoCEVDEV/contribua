@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { query as defaultQuery } from "../db.js";
-import { requireAuth } from "../auth.js";
+import { requireAuth, accountLoader, requireOwner } from "../auth.js";
 import { encryptSecret as defaultEncrypt, decryptSecret as defaultDecrypt } from "../crypto.js";
 import { normalizeCrmEndpoint } from "../crm.js";
 
@@ -33,7 +33,7 @@ export function createSettingsRouter({
   validateEndpoint = normalizeCrmEndpoint
 } = {}) {
   const router = Router();
-  router.use(requireAuth);
+  router.use(requireAuth, accountLoader(query), requireOwner);
 
   router.get("/", async (req, res, next) => {
     try {

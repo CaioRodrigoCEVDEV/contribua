@@ -80,6 +80,7 @@ Acesse **http://localhost:3000**.
 |--------------|--------------------------------------------------------|
 | `/`          | Landing com login/cadastro                            |
 | `/dashboard` | Painel do usuário (exige login; redireciona se anônimo)|
+| `/buffet-admin` | Lista do buffet para colaboradores (exige login)   |
 | `/t/:slug`   | Página pública compartilhável de uma tabela           |
 
 ## API
@@ -103,6 +104,23 @@ Acesse **http://localhost:3000**.
 | POST   | `/:id/participants`               | Adiciona participante `{ name }`           |
 | PUT    | `/:id/participants/:pid`          | Atualiza `{ name, paid, note }`            |
 | DELETE | `/:id/participants/:pid`          | Remove participante                        |
+| GET    | `/:id/buffet`                     | Itens do buffet (organizador ou colaborador)|
+| POST   | `/:id/buffet`                     | Adiciona item `{ name, description, category, image }` |
+| PUT    | `/:id/buffet/:itemId`             | Atualiza item                              |
+| DELETE | `/:id/buffet/:itemId`             | Remove item (e as reservas)                |
+| DELETE | `/:id/buffet/claims/:claimId`     | Remove a reserva de uma pessoa             |
+
+### Equipe do buffet (`/api/collaborators`) — requer organizador
+| Método | Rota    | Descrição                                                   |
+|--------|---------|-------------------------------------------------------------|
+| GET    | `/`     | Lista os colaboradores e os eventos liberados               |
+| POST   | `/`     | Cria acesso `{ name, email, password, table_ids[] }`        |
+| PUT    | `/:id`  | Atualiza `{ name?, password?, table_ids? }`                 |
+| DELETE | `/:id`  | Remove o acesso imediatamente                               |
+
+Colaboradores têm `role = 'buffet'`, `owner_id` apontando para o organizador e
+só enxergam as tabelas registradas em `buffet_editors`. Eles não acessam dados
+financeiros, participantes, configurações ou chaves Pix.
 
 ### Público (`/api/public`) — sem login
 | Método | Rota              | Descrição                                             |
@@ -129,6 +147,13 @@ possível desativar o envio da imagem e manter apenas o texto.
 
 - Cada `payment_table` pertence a um `user` (`user_id`). As rotas de `/api/tables`
   filtram sempre por `user_id`, garantindo isolamento entre contas.
+- **Equipe do buffet:** em *Equipe do buffet* no painel o organizador cria acessos
+  restritos (`users.role = 'buffet'` + `users.owner_id`). Cada acesso só gerencia
+  o buffet das tabelas marcadas em `buffet_editors`; qualquer outra rota responde
+  `403`. O papel é lido do banco a cada requisição, então remover o acesso vale
+  na hora, sem esperar o token expirar. Em `/buffet-admin` o colaborador troca de
+  evento, abre a página pública em um clique e, no celular, adiciona itens pelo
+  botão flutuante (modal com nome, descrição, categoria e foto).
 - O link público usa um `slug` único e aleatório (ex.: `vaquinha-aniversario-70hx9`).
 - A edição pelo link público é opcional, controlada por `allow_public_edit`.
 

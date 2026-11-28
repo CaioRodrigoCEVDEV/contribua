@@ -10,6 +10,7 @@ import tableRoutes from "./routes/tables.js";
 import publicRoutes from "./routes/public.js";
 import settingsRoutes from "./routes/settings.js";
 import integrationRoutes from "./routes/integrations.js";
+import collaboratorRoutes from "./routes/collaborators.js";
 import devRoutes from "./routes/dev.js";
 import { pool } from "./db.js";
 
@@ -38,6 +39,7 @@ app.use("/api/tables", tableRoutes);
 app.use("/api/public", publicRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/integrations", integrationRoutes);
+app.use("/api/collaborators", collaboratorRoutes);
 
 function escapeHtml(value) {
   return String(value == null ? "" : value)
@@ -46,6 +48,8 @@ function escapeHtml(value) {
 }
 
 app.get("/dashboard", (req, res) => res.sendFile(join(publicDir, "dashboard.html")));
+
+app.get("/buffet-admin", (req, res) => res.sendFile(join(publicDir, "buffet-admin.html")));
 
 app.get("/t/:slug/og-image", async (req, res, next) => {
   try {

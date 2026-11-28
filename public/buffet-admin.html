@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Buffet — Contribua</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#063b2c">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Contribua">
+  <link rel="stylesheet" href="platform.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("contribua-theme");
+        if (t !== "dark" && t !== "light") {
+          t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = t;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", t === "dark" ? "#06120e" : "#063b2c");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 22s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12z"></path>
+        <circle cx="12" cy="10" r="2.7"></circle>
+      </svg>
+      CONTRIBUA
+    </div>
+    <div class="actions">
+      <span class="who" id="who"></span>
+      <span class="avatar" id="who-avatar" aria-hidden="true"></span>
+      <button class="btn theme-toggle" id="theme-toggle" type="button" aria-label="Alternar tema claro/escuro" title="Alternar tema">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2v2.5M12 19.5V22M4.2 4.2 6 6M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8 6 18M18 6l1.8-1.8"></path></svg>
+      </button>
+      <button class="btn" id="logout" type="button">Sair</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <h2>Lista do buffet</h2>
+        <p class="muted" style="margin:6px 0 0">Escolha o evento e cadastre o que cada pessoa pode levar.</p>
+      </div>
+      <a class="btn btn-primary" id="admin-public" href="#" target="_blank" rel="noopener" hidden>
+        Ver página pública
+      </a>
+    </div>
+
+    <nav class="event-switch" id="admin-events" aria-label="Eventos liberados"></nav>
+
+    <section class="buffet-editor" id="admin-body" hidden>
+      <div class="section-head">
+        <h3 class="section-title" id="admin-title">Buffet</h3>
+        <span class="section-meta" id="admin-meta">Nenhum item</span>
+      </div>
+      <p class="section-hint" id="admin-hint">Cadastre os itens abaixo. No link público, o convidado escolhe seu nome; várias pessoas podem se vincular ao mesmo item.</p>
+
+      <div class="buffet-admin" id="admin-list"></div>
+
+      <div id="form-host">
+        <form class="buffet-form" id="admin-form" role="group" aria-label="Adicionar item ao buffet">
+          <input type="hidden" id="admin-item-id">
+          <label class="field"><span>Item</span>
+            <input type="text" id="admin-name" maxlength="80" placeholder="Ex.: Peru de Natal">
+          </label>
+          <label class="field"><span>Descrição (opcional)</span>
+            <input type="text" id="admin-description" maxlength="160" placeholder="Ex.: Assado de 4 kg, já temperado">
+          </label>
+          <label class="field"><span>Categoria</span>
+            <select id="admin-category" aria-label="Categoria do item no buffet"></select>
+            <small>Usada para agrupar os itens na página pública. É escolhida automaticamente pelo nome.</small>
+          </label>
+          <div class="field">
+            <span>Foto do item (opcional)</span>
+            <div class="image-field image-field-compact">
+              <div class="image-field-thumb" id="admin-image-thumb">
+                <svg class="image-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>
+                <img id="admin-image-preview" alt="" hidden>
+              </div>
+              <div class="image-field-body">
+                <div class="image-field-actions">
+                  <label class="btn btn-sm image-field-pick">Escolher foto
+                    <input type="file" id="admin-image-input" class="sr-only" accept="image/png,image/jpeg,image/webp,image/gif">
+                  </label>
+                  <button class="btn btn-sm btn-ghost" type="button" id="admin-image-auto" hidden>Usar automática</button>
+                  <button class="btn btn-sm btn-ghost" type="button" id="admin-image-remove" hidden>Remover foto</button>
+                </div>
+                <small>A foto é escolhida automaticamente pelo nome do item. Troque se quiser.</small>
+              </div>
+            </div>
+          </div>
+          <div class="buffet-form-actions">
+            <button class="btn btn-ghost" type="button" id="admin-cancel-edit" hidden>Cancelar edição</button>
+            <button class="btn btn-primary" type="button" id="admin-save">Adicionar item</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <div class="empty" id="admin-empty" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M3 9h18M9 21V9"></path></svg>
+      <p id="admin-empty-text">Nenhum evento liberado para você.</p>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <button class="fab" id="admin-fab" type="button" aria-label="Adicionar item ao buffet" title="Adicionar item" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+  </button>
+
+  <div class="modal-overlay" id="item-modal" hidden>
+    <div class="modal item-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
+      <div class="item-modal-head">
+        <h3 class="modal-title" id="item-modal-title">Novo item</h3>
+        <button class="btn icon-button" id="item-modal-close" type="button" aria-label="Fechar" title="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div id="item-modal-slot"></div>
+    </div>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="buffet-images.js"></script>
+  <script src="buffet-admin.js"></script>
+</body>
+</html>

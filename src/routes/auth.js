@@ -7,7 +7,12 @@ const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function publicUser(row) {
-  return { id: row.id, name: row.name, email: row.email };
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role === "buffet" ? "buffet" : "owner"
+  };
 }
 
 router.post("/register", async (req, res, next) => {
@@ -25,7 +30,7 @@ router.post("/register", async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
     const { rows } = await query(
-      "INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id, name, email",
+      "INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id, name, email, role",
       [name, email, passwordHash]
     );
 
@@ -41,7 +46,7 @@ router.post("/login", async (req, res, next) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
 
-    const { rows } = await query("SELECT id, name, email, password_hash FROM users WHERE email = $1", [email]);
+    const { rows } = await query("SELECT id, name, email, role, password_hash FROM users WHERE email = $1", [email]);
     const user = rows[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ error: "E-mail ou senha incorretos." });
@@ -61,7 +66,7 @@ router.post("/logout", (req, res) => {
 
 router.get("/me", requireAuth, async (req, res, next) => {
   try {
-    const { rows } = await query("SELECT id, name, email FROM users WHERE id = $1", [req.userId]);
+    const { rows } = await query("SELECT id, name, email, role FROM users WHERE id = $1", [req.userId]);
     if (!rows[0]) return res.status(401).json({ error: "Usuário não encontrado." });
     res.json({ user: publicUser(rows[0]) });
   } catch (error) {

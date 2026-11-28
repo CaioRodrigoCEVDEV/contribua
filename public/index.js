@@ -5,7 +5,7 @@
   const formRegister = document.getElementById("form-register");
 
   App.currentUser().then((user) => {
-    if (user) window.location.replace("/dashboard");
+    if (user) window.location.replace(user.role === "buffet" ? "/buffet-admin" : "/dashboard");
   });
 
   function selectTab(tab) {
@@ -28,8 +28,8 @@
     const button = formLogin.querySelector("button");
     button.disabled = true;
     try {
-      await App.api("/api/auth/login", { method: "POST", body: formValues(formLogin) });
-      window.location.replace("/dashboard");
+      const { user } = await App.api("/api/auth/login", { method: "POST", body: formValues(formLogin) });
+      window.location.replace(user.role === "buffet" ? "/buffet-admin" : "/dashboard");
     } catch (error) {
       App.toast(error.message);
       button.disabled = false;

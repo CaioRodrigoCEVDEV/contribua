@@ -26,20 +26,29 @@ const SPECIFIC_AUTO_IMAGES = [
   { image: "/buffet/farofa.jpg", words: ["farofa"] },
   { image: "/buffet/mousse-maracuja.jpg", words: ["mousse de maracuja", "mousse maracuja"] },
   { image: "/buffet/pudim.jpg", words: ["pudim"] },
-  { image: "/buffet/panetone.jpg", words: ["panetone", "panettone", "chocotone"] }
+  { image: "/buffet/panetone.jpg", words: ["panetone", "panettone", "chocotone"] },
+  { image: "/buffet/pratos-descartaveis.jpg", words: ["prato", "pratos"] },
+  { image: "/buffet/copos-descartaveis.jpg", words: ["copo", "copos"] },
+  { image: "/buffet/talheres-descartaveis.jpg", words: ["talher", "talheres", "garfo", "garfos", "faca", "facas", "colher", "colheres"] },
+  { image: "/buffet/carvao.jpg", words: ["carvao", "carvoes", "briquete", "briquetes"] },
+  { image: "/buffet/sal-grosso.jpg", words: ["sal", "sal grosso", "sal marinho"] },
+  { image: "/buffet/papel-toalha.jpg", words: ["papel toalha", "toalha de papel", "toalhas de papel"] },
+  { image: "/buffet/sacos-de-lixo.jpg", words: ["saco de lixo", "sacos de lixo", "saco plastico", "sacos plasticos"] }
 ];
 
 const LEGACY_AUTO_IMAGES = new Set([
   "/buffet/salada.jpg",
   "/buffet/arroz.jpg",
   "/buffet/doces.jpg",
-  "/buffet/buffet.jpg"
+  "/buffet/buffet.jpg",
+  "/buffet/descartaveis.jpg"
 ]);
 
 function normalizeText(value) {
   return String(value || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[-_]+/g, " ")
     .toLowerCase();
 }
 

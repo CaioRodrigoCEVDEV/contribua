@@ -30,6 +30,44 @@ window.App = {
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   },
 
+  /*
+   * Lê a imagem, reduz para caber no limite do campo e devolve um data URL.
+   * Usado nos uploads de foto do cabeçalho, da galeria e dos itens do buffet.
+   */
+  async imageToDataUrl(file, startDim = 900) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(file);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Arquivo de imagem inválido."));
+      image.src = dataUrl;
+    });
+    const keepAlpha = /png|webp/i.test(file.type);
+    const mime = keepAlpha ? "image/png" : "image/jpeg";
+    let maxDim = startDim;
+    let result = "";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!keepAlpha) { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, width, height); }
+      ctx.drawImage(img, 0, 0, width, height);
+      result = canvas.toDataURL(mime, 0.85);
+      if (result.length <= 2_000_000) return result;
+      maxDim = Math.round(maxDim * 0.75);
+    }
+    return result;
+  },
+
   confirm(message, options = {}) {
     const {
       title = "Confirmar",

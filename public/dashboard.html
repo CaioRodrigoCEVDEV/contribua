@@ -37,6 +37,9 @@
     <div class="actions">
       <span class="who" id="who"></span>
       <span class="avatar" id="who-avatar" aria-hidden="true"></span>
+      <button class="btn icon-button" id="team-button" type="button" aria-label="Equipe do buffet" title="Equipe do buffet">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+      </button>
       <button class="btn icon-button" id="settings-button" type="button" aria-label="Configurações" title="Configurações">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
       </button>
@@ -328,6 +331,43 @@
           <div class="modal-actions-right">
             <button class="btn" type="button" id="settings-cancel">Fechar</button>
             <button class="btn btn-primary" type="submit">Salvar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="team-modal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="team-title">
+      <h3 class="modal-title" id="team-title">Equipe do buffet</h3>
+      <p class="modal-message" style="margin-bottom:18px">Crie um acesso para quem vai ajudar a montar a lista. A pessoa entra com o e-mail e a senha que você definir e só gerencia os itens do buffet dos eventos marcados.</p>
+
+      <div class="team-list" id="team-list"></div>
+
+      <form id="team-form">
+        <div class="settings-section-title" id="team-form-title">Novo colaborador</div>
+        <div class="row">
+          <label class="field"><span>Nome</span>
+            <input type="text" name="name" maxlength="80" required placeholder="Ex.: Maria">
+          </label>
+          <label class="field"><span>E-mail de acesso</span>
+            <input type="email" name="email" maxlength="120" required autocomplete="off" placeholder="maria@email.com">
+          </label>
+        </div>
+        <label class="field"><span>Senha inicial</span>
+          <input type="password" name="password" minlength="6" autocomplete="new-password" placeholder="Ao menos 6 caracteres">
+          <small id="team-password-hint">Defina a senha e repasse junto com o e-mail. Ao editar, deixe em branco para manter.</small>
+        </label>
+        <div class="field">
+          <span>Eventos liberados</span>
+          <div class="team-tables" id="team-tables"></div>
+          <small>O colaborador só vê e gerencia o buffet destes eventos.</small>
+        </div>
+        <div class="modal-actions modal-actions-split">
+          <button class="btn btn-ghost" type="button" id="team-reset" hidden>Cancelar edição</button>
+          <div class="modal-actions-right">
+            <button class="btn" type="button" id="team-cancel">Fechar</button>
+            <button class="btn btn-primary" type="submit" id="team-save">Criar acesso</button>
           </div>
         </div>
       </form>

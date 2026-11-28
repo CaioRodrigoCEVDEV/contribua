@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { query as defaultQuery } from "../db.js";
-import { requireAuth } from "../auth.js";
+import { requireAuth, accountLoader, requireOwner } from "../auth.js";
 import { decryptSecret as defaultDecrypt } from "../crypto.js";
 import {
   CRM_MAX_MESSAGE_LENGTH,
@@ -15,7 +15,7 @@ export function createIntegrationsRouter({
   send = sendCrmMessage
 } = {}) {
   const router = Router();
-  router.use(requireAuth);
+  router.use(requireAuth, accountLoader(query), requireOwner);
 
   router.post("/crm/send", async (req, res, next) => {
     try {

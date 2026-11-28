@@ -91,7 +91,15 @@ test("escolhe foto automática pelo nome do item e todas existem", async () => {
   assert.equal(suggest("Peru de Natal"), "/buffet/peru.jpg");
   assert.equal(suggest("Salada de frutas"), "/buffet/frutas.jpg");
   assert.equal(suggest("Refrigerante 2L"), "/buffet/bebidas.jpg");
-  assert.equal(suggest("Copo descartável"), "/buffet/descartaveis.jpg");
+  assert.equal(suggest("Copo descartável"), "/buffet/copos-descartaveis.jpg");
+  assert.equal(suggest("Pratos descartáveis"), "/buffet/pratos-descartaveis.jpg");
+  assert.equal(suggest("Talheres descartáveis"), "/buffet/talheres-descartaveis.jpg");
+  assert.equal(suggest("Carvão"), "/buffet/carvao.jpg");
+  assert.equal(suggest("Sal grosso"), "/buffet/sal-grosso.jpg");
+  assert.equal(suggest("Papel-toalha"), "/buffet/papel-toalha.jpg");
+  assert.equal(suggest("Papel toalha"), "/buffet/papel-toalha.jpg");
+  assert.equal(suggest("Sacos de lixo"), "/buffet/sacos-de-lixo.jpg");
+  assert.equal(suggest("Guardanapos"), "/buffet/descartaveis.jpg");
   assert.equal(suggest("Pão de queijo"), "/buffet/paes.jpg");
   assert.equal(suggest("Salpicão"), "/buffet/salpicao.jpg");
   assert.equal(suggest("Salada de maionese"), "/buffet/maionese.jpg");
@@ -161,6 +169,14 @@ test("corrige fotos automáticas antigas para o item certo", () => {
   assert.equal(correctLegacyAutoImage("/buffet/doces.jpg", "Pudim de leite"), "/buffet/pudim.jpg");
   assert.equal(correctLegacyAutoImage("/buffet/doces.jpg", "Panetone recheado"), "/buffet/panetone.jpg");
   assert.equal(correctLegacyAutoImage("/buffet/salada.jpg", "Salada verde"), "/buffet/salada.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Pratos descartáveis"), "/buffet/pratos-descartaveis.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Copos descartáveis"), "/buffet/copos-descartaveis.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Talheres descartáveis"), "/buffet/talheres-descartaveis.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Carvão"), "/buffet/carvao.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Sal grosso"), "/buffet/sal-grosso.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Papel-toalha"), "/buffet/papel-toalha.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Sacos de lixo"), "/buffet/sacos-de-lixo.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/descartaveis.jpg", "Guardanapos"), "/buffet/descartaveis.jpg");
   assert.equal(correctLegacyAutoImage("data:image/png;base64,abc", "Farofa"), "data:image/png;base64,abc");
 });
 

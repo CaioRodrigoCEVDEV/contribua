@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { pool, query } from "../db.js";
-import { requireAuth } from "../auth.js";
+import { requireAuth, accountLoader, requireOwner } from "../auth.js";
 import { uniqueSlug } from "../slug.js";
 import { decryptSecret } from "../crypto.js";
 import { generateWhatsappMessage } from "../openai.js";
 import { loadBuffet, normalizeCategory } from "../buffet.js";
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, accountLoader(query));
 
 function toCents(value, fallback = 0) {
   const n = Math.round(Number(value));
@@ -75,6 +75,22 @@ async function loadOwned(tableId, userId) {
   return rows[0] || null;
 }
 
+/*
+ * Organizador enxerga as próprias tabelas; colaborador só as que o organizador
+ * liberou em buffet_editors — e sempre dentro da conta de quem o criou.
+ */
+async function loadManagedTable(tableId, account) {
+  if (!UUID_RE.test(String(tableId))) return null;
+  if (account.role !== "buffet") return loadOwned(tableId, account.id);
+  const { rows } = await query(
+    `SELECT t.* FROM payment_tables t
+       JOIN buffet_editors e ON e.table_id = t.id
+      WHERE t.id = $1 AND e.user_id = $2 AND t.user_id = $3`,
+    [tableId, account.id, account.ownerId]
+  );
+  return rows[0] || null;
+}
+
 async function loadParticipants(tableId) {
   const { rows } = await query(
     "SELECT id, name, paid, note, position FROM participants WHERE table_id = $1 ORDER BY position, name",
@@ -117,6 +133,21 @@ function withStats(row) {
 
 router.get("/", async (req, res, next) => {
   try {
+    if (req.account.role === "buffet") {
+      const { rows } = await query(
+        `SELECT t.id, t.slug, t.title, t.subtitle, t.header_image,
+                COUNT(b.id)::int AS buffet_items
+           FROM payment_tables t
+           JOIN buffet_editors e ON e.table_id = t.id
+           LEFT JOIN buffet_items b ON b.table_id = t.id
+          WHERE e.user_id = $1 AND t.user_id = $2
+          GROUP BY t.id
+          ORDER BY t.created_at DESC`,
+        [req.account.id, req.account.ownerId]
+      );
+      return res.json({ tables: rows, role: "buffet" });
+    }
+
     const { rows } = await query(
       `SELECT t.*,
               COUNT(p.id) AS total_participants,
@@ -128,13 +159,13 @@ router.get("/", async (req, res, next) => {
         ORDER BY t.created_at DESC`,
       [req.userId]
     );
-    res.json({ tables: rows.map(withStats) });
+    res.json({ tables: rows.map(withStats), role: "owner" });
   } catch (error) {
     next(error);
   }
 });
 
-router.post("/", async (req, res, next) => {
+router.post("/", requireOwner, async (req, res, next) => {
   const client = await pool.connect();
   try {
     const fields = sanitizeFields(req.body || {});
@@ -178,7 +209,7 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-router.post("/:id/duplicate", async (req, res, next) => {
+router.post("/:id/duplicate", requireOwner, async (req, res, next) => {
   const client = await pool.connect();
   try {
     const source = await loadOwned(req.params.id, req.userId);
@@ -233,7 +264,7 @@ router.post("/:id/duplicate", async (req, res, next) => {
   }
 });
 
-router.get("/:id", async (req, res, next) => {
+router.get("/:id", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -250,7 +281,7 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-router.put("/:id", async (req, res, next) => {
+router.put("/:id", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -279,7 +310,7 @@ router.put("/:id", async (req, res, next) => {
   }
 });
 
-router.post("/:id/message", async (req, res, next) => {
+router.post("/:id/message", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -344,7 +375,7 @@ router.post("/:id/message", async (req, res, next) => {
   }
 });
 
-router.delete("/:id", async (req, res, next) => {
+router.delete("/:id", requireOwner, async (req, res, next) => {
   try {
     const { rowCount } = await query(
       "DELETE FROM payment_tables WHERE id = $1 AND user_id = $2",
@@ -357,7 +388,7 @@ router.delete("/:id", async (req, res, next) => {
   }
 });
 
-router.post("/:id/participants", async (req, res, next) => {
+router.post("/:id/participants", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -389,7 +420,7 @@ async function ownedParticipant(participantId, userId) {
   return rows[0] || null;
 }
 
-router.put("/:id/participants/:pid", async (req, res, next) => {
+router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
   try {
     const existing = await ownedParticipant(req.params.pid, req.userId);
     if (!existing || existing.table_id !== req.params.id) {
@@ -411,7 +442,7 @@ router.put("/:id/participants/:pid", async (req, res, next) => {
   }
 });
 
-router.delete("/:id/participants/:pid", async (req, res, next) => {
+router.delete("/:id/participants/:pid", requireOwner, async (req, res, next) => {
   try {
     const existing = await ownedParticipant(req.params.pid, req.userId);
     if (!existing || existing.table_id !== req.params.id) {
@@ -424,7 +455,7 @@ router.delete("/:id/participants/:pid", async (req, res, next) => {
   }
 });
 
-router.post("/:id/images", async (req, res, next) => {
+router.post("/:id/images", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -452,7 +483,7 @@ router.post("/:id/images", async (req, res, next) => {
   }
 });
 
-router.delete("/:id/images/:imageId", async (req, res, next) => {
+router.delete("/:id/images/:imageId", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -464,11 +495,34 @@ router.delete("/:id/images/:imageId", async (req, res, next) => {
   }
 });
 
-/* ---------- Buffet (configuração do organizador) ---------- */
+/* ---------- Buffet (organizador e colaboradores com acesso) ---------- */
+
+/*
+ * Leitura do buffet para a tela do colaborador: devolve só o necessário para
+ * editar a lista, sem valores, participantes ou chaves Pix da campanha.
+ */
+router.get("/:id/buffet", async (req, res, next) => {
+  try {
+    const table = await loadManagedTable(req.params.id, req.account);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    res.json({
+      table: {
+        id: table.id,
+        slug: table.slug,
+        title: table.title,
+        subtitle: table.subtitle,
+        header_image: table.header_image
+      },
+      buffet: await loadBuffet(table)
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.post("/:id/buffet", async (req, res, next) => {
   try {
-    const table = await loadOwned(req.params.id, req.userId);
+    const table = await loadManagedTable(req.params.id, req.account);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
 
     const name = String(req.body?.name || "").trim().slice(0, 80);
@@ -503,7 +557,7 @@ router.post("/:id/buffet", async (req, res, next) => {
 
 router.put("/:id/buffet/:itemId", async (req, res, next) => {
   try {
-    const table = await loadOwned(req.params.id, req.userId);
+    const table = await loadManagedTable(req.params.id, req.account);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
     if (!UUID_RE.test(req.params.itemId)) return res.status(404).json({ error: "Item não encontrado." });
 
@@ -543,7 +597,7 @@ router.put("/:id/buffet/:itemId", async (req, res, next) => {
 
 router.delete("/:id/buffet/claims/:claimId", async (req, res, next) => {
   try {
-    const table = await loadOwned(req.params.id, req.userId);
+    const table = await loadManagedTable(req.params.id, req.account);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
     if (!UUID_RE.test(req.params.claimId)) return res.status(404).json({ error: "Reserva não encontrada." });
 
@@ -563,7 +617,7 @@ router.delete("/:id/buffet/claims/:claimId", async (req, res, next) => {
 
 router.delete("/:id/buffet/:itemId", async (req, res, next) => {
   try {
-    const table = await loadOwned(req.params.id, req.userId);
+    const table = await loadManagedTable(req.params.id, req.account);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
     if (!UUID_RE.test(req.params.itemId)) return res.status(404).json({ error: "Item não encontrado." });
 

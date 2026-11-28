@@ -130,9 +130,44 @@
       words: ["gelo", "ice", "gelo em cubos"]
     },
     {
+      image: "/buffet/pratos-descartaveis.jpg",
+      group: "outros",
+      words: ["prato", "pratos", "prato descartavel", "pratos descartaveis", "prato de papel", "pratos de papel"]
+    },
+    {
+      image: "/buffet/copos-descartaveis.jpg",
+      group: "outros",
+      words: ["copo", "copos", "copo descartavel", "copos descartaveis", "copo plastico", "copos plasticos"]
+    },
+    {
+      image: "/buffet/talheres-descartaveis.jpg",
+      group: "outros",
+      words: ["talher", "talheres", "garfo", "garfos", "faca", "facas", "colher", "colheres", "talher descartavel", "talheres descartaveis"]
+    },
+    {
+      image: "/buffet/carvao.jpg",
+      group: "outros",
+      words: ["carvao", "carvoes", "carvao vegetal", "briquete", "briquetes"]
+    },
+    {
+      image: "/buffet/sal-grosso.jpg",
+      group: "outros",
+      words: ["sal", "sal grosso", "sal marinho", "sal de churrasco", "sal grosso para churrasco"]
+    },
+    {
+      image: "/buffet/papel-toalha.jpg",
+      group: "outros",
+      words: ["papel toalha", "papel-toalha", "toalha de papel", "toalhas de papel"]
+    },
+    {
+      image: "/buffet/sacos-de-lixo.jpg",
+      group: "outros",
+      words: ["saco de lixo", "sacos de lixo", "saco lixo", "sacos lixo", "saco plastico", "sacos plasticos"]
+    },
+    {
       image: "/buffet/descartaveis.jpg",
       group: "outros",
-      words: ["prato", "pratos", "copo", "copos", "guardanapo", "guardanapos", "talher", "talheres", "descartavel", "descartaveis", "canudo", "canudos", "saco", "sacos", "papel", "vela", "velas", "toalha", "toalhas", "bandeja", "bandejas", "recipiente", "recipientes", "marmita", "marmitas", "embalagem", "embalagens", "carvao"]
+      words: ["guardanapo", "guardanapos", "descartavel", "descartaveis", "canudo", "canudos", "vela", "velas", "toalha", "toalhas", "bandeja", "bandejas", "recipiente", "recipientes", "marmita", "marmitas", "embalagem", "embalagens"]
     }
   ];
 
@@ -142,6 +177,7 @@
     return String(value || "")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[-_]+/g, " ")
       .toLowerCase();
   }
 

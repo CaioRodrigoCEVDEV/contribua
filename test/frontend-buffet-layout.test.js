@@ -52,6 +52,15 @@ test("índice da página do buffet também não estoura no celular", async () =>
   assert.match(js, /buffet-tile-label/);
 });
 
+test("participantes ficam legíveis no card escuro do mobile", async () => {
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+
+  assert.match(css, /@media\s*\(max-width:\s*820px\)\s*\{[\s\S]*?\[data-theme="dark"\]\s+\.payment-section\s+tbody\s+tr,/);
+  assert.match(css, /\[data-theme="dark"\]\s+\.payment-section\s+tbody\s+tr,[\s\S]*?background:\s*#1b2a24/);
+  assert.match(css, /\[data-theme="dark"\]\s+\.payment-section\s+tbody\s+td::before\s*\{[^}]*color:\s*#9fb2a9/);
+  assert.match(css, /\[data-theme="dark"\]\s+\.payment-section\s+\.summary\s+\.mini-icon\s+svg\s*\{[^}]*stroke:\s*#eef6f2/);
+});
+
 test("local e pagamentos usam o mesmo card sutil do buffet", async () => {
   const html = await readFile(join(root, "public", "poster.html"), "utf8");
   const css = await readFile(join(root, "public", "poster.css"), "utf8");

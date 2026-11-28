@@ -124,6 +124,26 @@
         description: "Serve umas 10 pessoas.",
         image_url: "/buffet/arroz.jpg",
         category: "acompanhamentos"
+      }),
+      buffetItem("b6", "Salpicão", 1, [], {
+        description: "Com frango, milho e passas.",
+        image_url: "/buffet/salpicao.jpg",
+        category: "acompanhamentos"
+      }),
+      buffetItem("b7", "Salada de maionese", 1, [], {
+        description: "Batata, cenoura e ovos.",
+        image_url: "/buffet/maionese.jpg",
+        category: "acompanhamentos"
+      }),
+      buffetItem("b8", "Farofa", 1, [], {
+        description: "Com bacon e cebola.",
+        image_url: "/buffet/farofa.jpg",
+        category: "acompanhamentos"
+      }),
+      buffetItem("b9", "Mousse de maracujá", 1, [], {
+        description: "Bem gelada, com sementes.",
+        image_url: "/buffet/mousse-maracuja.jpg",
+        category: "sobremesas"
       })
     ];
   }

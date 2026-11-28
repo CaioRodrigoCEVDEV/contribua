@@ -50,19 +50,54 @@
       words: ["fruta", "frutas", "salada de fruta", "salada de frutas", "melancia", "abacaxi", "uva", "banana", "mamao", "laranja", "morango", "manga", "pera", "maca", "kiwi", "limao", "melao", "ameixa", "pessego"]
     },
     {
+      image: "/buffet/mousse-maracuja.jpg",
+      group: "sobremesas",
+      words: ["mousse de maracuja", "mousse maracuja"]
+    },
+    {
+      image: "/buffet/pudim.jpg",
+      group: "sobremesas",
+      words: ["pudim", "pudim de leite", "pudim de leite condensado"]
+    },
+    {
+      image: "/buffet/panetone.jpg",
+      group: "sobremesas",
+      words: ["panetone", "panettone", "chocotone", "panetone recheado"]
+    },
+    {
       image: "/buffet/doces.jpg",
       group: "sobremesas",
-      words: ["bolo", "bolos", "doce", "doces", "tortas", "sobremesas", "pudins", "brigadeiros", "chocolates", "sorvetes", "panetone", "panettone", "chocotone", "sobremesa", "torta", "pudim", "brigadeiro", "chocolate", "sorvete", "mousse", "pave", "cookie", "cupcake", "beijinho", "quindim", "gelado"]
+      words: ["bolo", "bolos", "doce", "doces", "tortas", "sobremesas", "brigadeiros", "chocolates", "sorvetes", "sobremesa", "torta", "brigadeiro", "chocolate", "sorvete", "mousse", "pave", "pavetone", "cookie", "cupcake", "beijinho", "quindim", "gelado"]
+    },
+    {
+      image: "/buffet/salpicao.jpg",
+      group: "acompanhamentos",
+      words: ["salpicao", "salpicao de frango"]
+    },
+    {
+      image: "/buffet/maionese.jpg",
+      group: "acompanhamentos",
+      words: ["maionese", "salada de maionese", "batata maionese"]
+    },
+    {
+      image: "/buffet/vinagrete.jpg",
+      group: "acompanhamentos",
+      words: ["vinagrete", "molho vinagrete"]
     },
     {
       image: "/buffet/salada.jpg",
       group: "acompanhamentos",
-      words: ["salada", "saladas", "salpicao", "maionese", "alface", "rucula", "tomate", "pepino", "verdura", "legume", "vinagrete", "repolho", "cenoura", "beterraba", "brocolis", "couve"]
+      words: ["salada", "saladas", "alface", "rucula", "tomate", "pepino", "verdura", "legume", "repolho", "cenoura", "beterraba", "brocolis", "couve"]
+    },
+    {
+      image: "/buffet/farofa.jpg",
+      group: "acompanhamentos",
+      words: ["farofa", "farofa de bacon", "farofa de cebola", "farofa pronta"]
     },
     {
       image: "/buffet/arroz.jpg",
       group: "acompanhamentos",
-      words: ["arroz", "feijao", "feijoada", "risoto", "farofa", "tropeiro", "galinhada", "strogonoff", "escondidinho"]
+      words: ["arroz", "feijao", "feijoada", "risoto", "tropeiro", "galinhada", "strogonoff", "escondidinho"]
     },
     {
       image: "/buffet/paes.jpg",

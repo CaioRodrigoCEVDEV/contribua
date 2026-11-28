@@ -85,6 +85,7 @@
 .buffet-page-footer { padding: 8px 0 56px; text-align: center; }
 .buffet-page-footer a { color: #07563d; font-size: 14px; font-weight: 700; text-decoration: none; }
 .buffet-page-footer a:hover { text-decoration: underline; }
+.buffet-footer-sep { margin: 0 8px; color: var(--muted); }
 .buffet-empty { padding: 56px 20px; text-align: center; color: var(--muted); }
 .buffet-empty p { margin: 0 0 12px; font-size: 16px; }
 .buffet-empty a { color: #07563d; font-weight: 700; }

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#063d2c">
+  <title>Créditos das fotos — Contribua</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("contribua-theme");
+        if (t !== "dark" && t !== "light") {
+          t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #10261d;
+      --muted: #5c6f66;
+      --line: rgba(6, 59, 44, .10);
+      --surface: rgba(255, 255, 255, .74);
+      --green: #0a7a4b;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --ink: #eef6f2;
+      --muted: #9fb2a9;
+      --line: rgba(255, 255, 255, .08);
+      --surface: rgba(15, 26, 22, .72);
+      --green: #4fd79a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(900px 420px at 12% -10%, rgba(0, 201, 137, .14), transparent 66%),
+        radial-gradient(720px 380px at 88% 0%, rgba(64, 120, 255, .08), transparent 66%),
+        #e9eeee;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-optical-sizing: auto;
+    }
+    [data-theme="dark"] body { background-color: #0e1512; }
+    .credits { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 36px 0 72px; }
+    .credits-back {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 700;
+      text-decoration: none; backdrop-filter: blur(16px);
+    }
+    .credits-back:hover { color: var(--ink); }
+    .credits-card {
+      margin-top: 22px; padding: clamp(22px, 4vw, 36px);
+      border: 1px solid var(--line); border-radius: 28px;
+      background: var(--surface); box-shadow: 0 24px 70px rgba(6, 59, 44, .12);
+      backdrop-filter: blur(28px) saturate(180%);
+    }
+    [data-theme="dark"] .credits-card { box-shadow: 0 26px 80px rgba(0, 0, 0, .5); }
+    .credits-eyebrow { margin: 0 0 6px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(30px, 4vw, 46px); font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+    .credits-intro { margin: 12px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+    .credits-list { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 10px; }
+    .credits-list li {
+      display: grid; gap: 3px; padding: 14px 16px;
+      border: 1px solid var(--line); border-radius: 16px;
+      background: rgba(255, 255, 255, .34);
+    }
+    [data-theme="dark"] .credits-list li { background: rgba(255, 255, 255, .04); }
+    .credits-list strong { font-size: 14px; }
+    .credits-list span { color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .credits-list a { width: fit-content; color: var(--green); font-size: 13px; font-weight: 700; text-decoration: none; }
+    .credits-list a:hover { text-decoration: underline; }
+    @media (prefers-reduced-transparency: reduce) {
+      .credits-card { background: #fff; backdrop-filter: none; }
+      [data-theme="dark"] .credits-card { background: #16201c; }
+    }
+  </style>
+</head>
+<body>
+  <main class="credits">
+    <a class="credits-back" href="/" onclick="if (history.length > 1) { history.back(); return false; }">← Voltar</a>
+    <section class="credits-card">
+      <p class="credits-eyebrow">Créditos</p>
+      <h1>Fotos do buffet</h1>
+      <p class="credits-intro">Algumas fotos automáticas do buffet usam imagens de bancos públicos. As fotos abaixo exigem atribuição ou estão listadas para transparência.</p>
+      <ul class="credits-list">
+        <li>
+          <strong>Salpicão</strong>
+          <span>Foto: Luiz Fernando Reis · CC BY 2.0 · Wikimedia Commons</span>
+          <a href="https://commons.wikimedia.org/wiki/File:Salpic%C3%A3o_de_frango.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+        <li>
+          <strong>Farofa</strong>
+          <span>Foto: Melsj · CC BY-SA 4.0 · Wikimedia Commons</span>
+          <a href="https://commons.wikimedia.org/wiki/File:Farofa_de_cebola.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+        <li>
+          <strong>Salada de maionese</strong>
+          <span>Foto: Potato Salad at Transylvania Flavour · CC0 · Openverse / Flickr</span>
+          <a href="https://live.staticflickr.com/106/280142720_64c7dee67b_b.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+        <li>
+          <strong>Vinagrete</strong>
+          <span>Foto: Brazilian food Vinagrete 2 · CC0 · Wikimedia Commons</span>
+          <a href="https://commons.wikimedia.org/wiki/File:Brazilian_food_Vinagrete_2.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+        <li>
+          <strong>Mousse de maracujá</strong>
+          <span>Foto: Creamy passion fruit dessert · CC0 · Openverse</span>
+          <a href="https://pd.w.org/2026/08/9446a7185a1278763.72579848-1536x2048.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+        <li>
+          <strong>Pudim</strong>
+          <span>Foto: Homemade brazilian pudding · CC0 · Wikimedia Commons</span>
+          <a href="https://commons.wikimedia.org/wiki/File:Homemade_brazilian_pudding.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+        <li>
+          <strong>Panetone</strong>
+          <span>Foto: Panetón 2 · CC0 · Wikimedia Commons</span>
+          <a href="https://commons.wikimedia.org/wiki/File:Panet%C3%B3n_2.jpg" target="_blank" rel="noopener">Ver original</a>
+        </li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

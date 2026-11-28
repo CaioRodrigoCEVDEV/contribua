@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 process.env.DATABASE_URL ||= "postgres://postgres:postgres@127.0.0.1:5432/contribua_test";
-const { toQuantity, buildBuffet, buffetSummary, normalizeCategory } = await import("../src/buffet.js");
+const { toQuantity, buildBuffet, buffetSummary, normalizeCategory, correctLegacyAutoImage } = await import("../src/buffet.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -86,6 +86,13 @@ test("escolhe foto automática pelo nome do item e todas existem", async () => {
   assert.equal(suggest("Refrigerante 2L"), "/buffet/bebidas.jpg");
   assert.equal(suggest("Copo descartável"), "/buffet/descartaveis.jpg");
   assert.equal(suggest("Pão de queijo"), "/buffet/paes.jpg");
+  assert.equal(suggest("Salpicão"), "/buffet/salpicao.jpg");
+  assert.equal(suggest("Salada de maionese"), "/buffet/maionese.jpg");
+  assert.equal(suggest("Farofa"), "/buffet/farofa.jpg");
+  assert.equal(suggest("Vinagrete"), "/buffet/vinagrete.jpg");
+  assert.equal(suggest("Mousse de maracujá"), "/buffet/mousse-maracuja.jpg");
+  assert.equal(suggest("Pudim"), "/buffet/pudim.jpg");
+  assert.equal(suggest("Panetone recheado"), "/buffet/panetone.jpg");
   assert.equal(suggest("Item esquisito"), fallback);
   assert.equal(suggest(""), "");
 
@@ -138,6 +145,27 @@ test("escolhe foto automática pelo nome do item e todas existem", async () => {
   }
 });
 
+test("corrige fotos automáticas antigas para o item certo", () => {
+  assert.equal(correctLegacyAutoImage("/buffet/salada.jpg", "Salpicão"), "/buffet/salpicao.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/salada.jpg", "Salada de maionese"), "/buffet/maionese.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/salada.jpg", "Vinagrete"), "/buffet/vinagrete.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/arroz.jpg", "Farofa"), "/buffet/farofa.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/doces.jpg", "Mousse de maracujá"), "/buffet/mousse-maracuja.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/doces.jpg", "Pudim de leite"), "/buffet/pudim.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/doces.jpg", "Panetone recheado"), "/buffet/panetone.jpg");
+  assert.equal(correctLegacyAutoImage("/buffet/salada.jpg", "Salada verde"), "/buffet/salada.jpg");
+  assert.equal(correctLegacyAutoImage("data:image/png;base64,abc", "Farofa"), "data:image/png;base64,abc");
+});
+
+test("buildBuffet já devolve a foto corrigida de itens antigos", () => {
+  const fixed = buildBuffet(
+    [{ id: "b9", name: "Salpicão", description: "", quantity: 1, image: "/buffet/salada.jpg", category: "acompanhamentos" }],
+    [],
+    "festa"
+  );
+  assert.equal(fixed[0].image_url, "/buffet/salpicao.jpg");
+});
+
 test("nunca expõe o token da reserva na listagem pública", () => {
   const buffet = buildBuffet(items, claims, "festa");
   assert.equal(JSON.stringify(buffet).includes("token"), false);
@@ -160,6 +188,10 @@ test("schema guarda itens e reservas com token de cancelamento", async () => {
   const tables = await readFile(join(root, "src", "routes", "tables.js"), "utf8");
   assert.match(tables, /BUFFET_IMAGE_RE/);
   assert.match(tables, /function sanitizeBuffetImage/);
+
+  const migrate = await readFile(join(root, "src", "migrate.js"), "utf8");
+  assert.match(migrate, /correctLegacyAutoImage/);
+  assert.match(migrate, /UPDATE buffet_items SET image/);
 });
 
 test("editor oferece seção de buffet com quantidade, foto e reservas", async () => {

@@ -13,6 +13,54 @@ export function normalizeCategory(value) {
   return BUFFET_CATEGORIES.includes(category) ? category : "";
 }
 
+/*
+ * Correção das fotos automáticas antigas. Itens criados antes do catálogo
+ * específico guardaram uma foto genérica (salada, arroz ou doces). Quando o
+ * nome tem uma foto própria, ela passa a ser usada tanto na leitura quanto na
+ * migração que persiste a correção no banco.
+ */
+const SPECIFIC_AUTO_IMAGES = [
+  { image: "/buffet/salpicao.jpg", words: ["salpicao"] },
+  { image: "/buffet/maionese.jpg", words: ["maionese"] },
+  { image: "/buffet/vinagrete.jpg", words: ["vinagrete"] },
+  { image: "/buffet/farofa.jpg", words: ["farofa"] },
+  { image: "/buffet/mousse-maracuja.jpg", words: ["mousse de maracuja", "mousse maracuja"] },
+  { image: "/buffet/pudim.jpg", words: ["pudim"] },
+  { image: "/buffet/panetone.jpg", words: ["panetone", "panettone", "chocotone"] }
+];
+
+const LEGACY_AUTO_IMAGES = new Set([
+  "/buffet/salada.jpg",
+  "/buffet/arroz.jpg",
+  "/buffet/doces.jpg",
+  "/buffet/buffet.jpg"
+]);
+
+function normalizeText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function autoImageForName(name) {
+  const text = normalizeText(name).trim();
+  if (!text) return "";
+  for (const category of SPECIFIC_AUTO_IMAGES) {
+    for (const word of category.words) {
+      if (new RegExp(`(^|[^a-z0-9])${word}([^a-z0-9]|$)`).test(text)) {
+        return category.image;
+      }
+    }
+  }
+  return "";
+}
+
+export function correctLegacyAutoImage(image, name) {
+  if (!LEGACY_AUTO_IMAGES.has(image)) return image;
+  return autoImageForName(name) || image;
+}
+
 export function toQuantity(value, fallback = 1) {
   const n = Math.round(Number(value));
   if (!Number.isFinite(n) || n < 1) return fallback;
@@ -40,7 +88,8 @@ export function buildBuffet(items, claims, slug) {
   return items.map((item) => {
     const itemClaims = claimsByItem.get(item.id) || [];
     const claimed = itemClaims.reduce((sum, claim) => sum + claim.quantity, 0);
-    const image = typeof item.image === "string" ? item.image : "";
+    const storedImage = typeof item.image === "string" ? item.image : "";
+    const image = correctLegacyAutoImage(storedImage, item.name);
     const hasImage = image ? true : item.image === undefined && Boolean(item.has_image);
     const imageUrl = !hasImage
       ? ""

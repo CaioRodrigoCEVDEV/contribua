@@ -297,6 +297,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border: 0; border-radius: 11px; padding: 11px 18px; font: 700 15px inherit;
   cursor: pointer; background: var(--btn-bg); color: var(--ink);
+  text-decoration: none;
   transition: filter .12s var(--ease-out), transform .12s var(--ease-out), background-color .15s;
 }
 .btn:active { transform: scale(.97); }

@@ -201,12 +201,18 @@ test("pôster mostra o resumo do buffet no topo, acima da tabela", async () => {
   const buffetIndex = html.indexOf('id="buffet"');
   const stageIndex = html.indexOf('class="poster-stage"');
   assert.ok(buffetIndex >= 0 && stageIndex >= 0 && buffetIndex < stageIndex, "buffet deve vir antes da tabela");
+  const paymentIndex = html.indexOf('id="payment-section"');
+  const dashboardIndex = html.indexOf('class="dashboard"');
+  assert.ok(paymentIndex > stageIndex, "pagamentos devem ficar no final da página");
+  assert.ok(dashboardIndex > paymentIndex, "tabela deve ficar dentro da seção de pagamentos");
 
   const js = await readFile(join(root, "public", "poster.js"), "utf8");
   assert.match(js, /function renderBuffet/);
   assert.match(js, /BuffetImages\.groups/);
   assert.match(js, /\/t\/\$\{encodeURIComponent\(slug\)\}\/buffet/);
   assert.match(js, /buffet-open/);
+  assert.match(js, /payment-dashboard-slot/);
+  assert.match(js, /poster\.appendChild\(dashboard\)/);
 
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
   assert.match(css, /\.buffet-summary-card\s*\{/);

@@ -114,11 +114,9 @@
 
     if (!images.length && !address && !link) {
       placeSection.hidden = true;
-      document.body.classList.remove("has-place");
       return;
     }
     placeSection.hidden = false;
-    document.body.classList.add("has-place");
 
     if (images.length) {
       renderCarousel();
@@ -344,7 +342,16 @@
     if (typeof html2canvas !== "function") return App.toast("Não foi possível gerar a imagem.");
     const previousTransform = poster.style.transform;
     const previousPosition = poster.style.position;
+    const wasHeroOnly = poster.classList.contains("poster-hero");
+    const paymentSlot = document.getElementById("payment-dashboard-slot");
+    const dashboard = document.querySelector(".dashboard");
+    let blob = null;
+
     printButton.disabled = true;
+    if (dashboard && paymentSlot) {
+      poster.classList.remove("poster-hero");
+      poster.appendChild(dashboard);
+    }
     try {
       poster.style.transform = "none";
       poster.style.position = "static";
@@ -356,16 +363,26 @@
         windowWidth: 1400,
         windowHeight: Math.max(poster.scrollHeight, 1200)
       });
-      const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+      blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
       if (!blob) throw new Error("falha");
-      await shareOrDownload(blob);
     } catch {
       App.toast("Não foi possível gerar a imagem.");
     } finally {
+      if (dashboard && paymentSlot) paymentSlot.appendChild(dashboard);
+      if (wasHeroOnly) poster.classList.add("poster-hero");
       poster.style.transform = previousTransform;
       poster.style.position = previousPosition;
-      printButton.disabled = false;
+      fitPoster();
     }
+
+    if (blob) {
+      try {
+        await shareOrDownload(blob);
+      } catch {
+        App.toast("Não foi possível compartilhar a imagem.");
+      }
+    }
+    printButton.disabled = false;
   });
 
   async function init() {

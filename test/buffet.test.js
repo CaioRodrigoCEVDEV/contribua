@@ -210,7 +210,8 @@ test("pôster mostra o resumo do buffet no topo, acima da tabela", async () => {
 
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
   assert.match(css, /\.buffet-summary-card\s*\{/);
-  assert.match(css, /\.buffet-group-chips\s*\{/);
+  assert.match(css, /\.buffet-group-grid\s*\{/);
+  assert.match(css, /\.buffet-group-tile\s*\{/);
   assert.match(css, /\.buffet-open\s*\{/);
 });
 

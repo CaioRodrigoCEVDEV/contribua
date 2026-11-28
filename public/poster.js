@@ -185,12 +185,18 @@
     });
     buffetGroups.innerHTML = groups
       .filter((group) => counts.get(group.id))
-      .map((group) => `
-        <a class="buffet-group-chip" href="${App.escape(href)}#grupo-${group.id}">
-          <span class="buffet-group-icon" aria-hidden="true">${group.icon}</span>
-          <span class="buffet-group-label">${App.escape(group.label)}</span>
-          <b>${counts.get(group.id)}</b>
-        </a>`)
+      .map((group) => {
+        const count = counts.get(group.id);
+        return `
+        <a class="buffet-group-tile" href="${App.escape(href)}#grupo-${group.id}">
+          <span class="buffet-tile-icon" aria-hidden="true">${group.icon}</span>
+          <span class="buffet-tile-copy">
+            <span class="buffet-tile-label">${App.escape(group.label)}</span>
+            <span class="buffet-tile-meta">${count} ${count === 1 ? "item" : "itens"}</span>
+          </span>
+          <span class="buffet-tile-arrow" aria-hidden="true">→</span>
+        </a>`;
+      })
       .join("");
   }
 

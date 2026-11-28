@@ -7,19 +7,27 @@
   const editorSub = document.getElementById("editor-sub");
   const blockBulk = document.getElementById("block-bulk");
   const blockManage = document.getElementById("block-manage");
+  const blockLocation = document.getElementById("block-location");
   const participantsList = document.getElementById("participants-list");
+  const participantsMeta = document.getElementById("participants-meta");
   const deleteBtn = document.getElementById("delete-table");
   const saveBtn = document.getElementById("save-table");
+  const editorClose = document.getElementById("editor-close");
+  const editorBody = document.getElementById("editor-body");
   const headerImageInput = form.elements.header_image_file;
-  const headerPreview = document.getElementById("header-image-preview");
+  const headerThumb = document.getElementById("header-image-thumb");
   const headerPreviewImg = document.getElementById("header-image-preview-img");
-  const headerEmpty = document.getElementById("header-image-empty");
+  const removeHeaderBtn = document.getElementById("remove-header-image");
   const galleryInput = document.getElementById("gallery-input");
   const galleryList = document.getElementById("gallery-list");
+  const galleryCount = document.getElementById("gallery-count");
+  const bulkCount = document.getElementById("bulk-count");
 
   let mode = "create";
   let current = null;
   let headerImage = "";
+  let lastFocused = null;
+  let formSnapshot = "";
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -97,7 +105,12 @@
   document.getElementById("settings-cancel").addEventListener("click", closeSettings);
   settingsModal.addEventListener("click", (event) => { if (event.target === settingsModal) closeSettings(); });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !settingsModal.hidden) closeSettings();
+    if (event.key !== "Escape") return;
+    if (!settingsModal.hidden) { closeSettings(); return; }
+    if (editorEl.classList.contains("open") && !document.querySelector(".modal-overlay")) {
+      event.preventDefault();
+      requestClose();
+    }
   });
 
   settingsForm.addEventListener("submit", async (event) => {
@@ -144,6 +157,8 @@
       return;
     }
     document.getElementById("who").textContent = user.name;
+    const initials = user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+    document.getElementById("who-avatar").textContent = initials;
     loadTables();
   });
 
@@ -169,7 +184,14 @@
     cardsEl.innerHTML = "";
     emptyEl.hidden = tables.length > 0;
     for (const table of tables) {
-      const pending = table.total_participants - table.paid_participants;
+      const paidCount = Number(table.paid_participants);
+      const totalCount = Number(table.total_participants);
+      const pending = totalCount - paidCount;
+      const stats = totalCount === 0
+        ? `<span class="pill gray">Nenhum participante</span>`
+        : `<span class="pill${paidCount === 0 ? " gray" : ""}">${paidCount} pagos</span>
+           <span class="pill${pending === 0 ? " gray" : " red"}">${pending} pendentes</span>
+           <span class="pill gray">${totalCount} no total</span>`;
       const card = document.createElement("article");
       card.className = "table-card";
       const banner = table.header_image
@@ -186,9 +208,7 @@
           ${due}
         </div>
         <div class="stats">
-          <span class="pill">${table.paid_participants} pagos</span>
-          <span class="pill red">${pending} pendentes</span>
-          <span class="pill gray">${table.total_participants} no total</span>
+          ${stats}
           <span class="pill gray with-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>${table.visits} ${table.visits === 1 ? "visita" : "visitas"}</span>
         </div>
         <div class="share">
@@ -199,7 +219,7 @@
           <button class="btn" type="button" data-action="open" data-slug="${App.escape(table.slug)}">Abrir link</button>
           <button class="btn" type="button" data-action="message" data-id="${table.id}">Mensagem</button>
           <button class="btn" type="button" data-action="duplicate" data-id="${table.id}" data-title="${App.escape(table.title)}">Duplicar</button>
-          <button class="btn btn-dark" type="button" data-action="edit" data-id="${table.id}">Gerenciar</button>
+          <button class="btn btn-primary" type="button" data-action="edit" data-id="${table.id}">Gerenciar</button>
         </div>`;
       cardsEl.appendChild(card);
     }
@@ -449,11 +469,66 @@
 
   document.getElementById("new-table").addEventListener("click", openCreate);
   document.getElementById("new-table-2").addEventListener("click", openCreate);
-  document.getElementById("cancel").addEventListener("click", closeEditor);
-  editorEl.addEventListener("click", (event) => { if (event.target === editorEl) closeEditor(); });
+  document.getElementById("cancel").addEventListener("click", requestClose);
+  editorClose.addEventListener("click", requestClose);
+  editorEl.addEventListener("click", (event) => { if (event.target === editorEl) requestClose(); });
 
-  function openEditor() { editorEl.classList.add("open"); document.body.style.overflow = "hidden"; }
-  function closeEditor() { editorEl.classList.remove("open"); document.body.style.overflow = ""; }
+  editorEl.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const nodes = Array.from(editorEl.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => el.offsetParent !== null);
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  function snapshotForm() {
+    const data = { header_image: headerImage };
+    for (const el of form.elements) {
+      if (!el.name || el.type === "file") continue;
+      data[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    return JSON.stringify(data);
+  }
+
+  function openEditor() {
+    lastFocused = document.activeElement;
+    editorEl.classList.add("open");
+    document.body.style.overflow = "hidden";
+    editorBody.scrollTop = 0;
+    formSnapshot = snapshotForm();
+    requestAnimationFrame(() => {
+      if (form.elements.title) form.elements.title.focus({ preventScroll: true });
+    });
+  }
+
+  async function requestClose() {
+    if (snapshotForm() !== formSnapshot) {
+      const ok = await App.confirm("As alterações que você fez nos campos serão perdidas.", {
+        title: "Fechar sem salvar?",
+        confirmLabel: "Descartar",
+        cancelLabel: "Continuar editando",
+        danger: true
+      });
+      if (!ok) return;
+    }
+    closeEditor();
+  }
+
+  function closeEditor() {
+    editorEl.classList.remove("open");
+    document.body.style.overflow = "";
+    if (lastFocused && lastFocused.focus) lastFocused.focus({ preventScroll: true });
+    lastFocused = null;
+  }
 
   function fillForm(table) {
     const f = form.elements;
@@ -472,12 +547,14 @@
     headerImage = table?.header_image || "";
     headerImageInput.value = "";
     renderHeaderPreview();
+    updateBulkCount();
   }
 
   function renderHeaderPreview() {
     const has = Boolean(headerImage);
-    headerPreview.hidden = !has;
-    headerEmpty.hidden = has;
+    headerThumb.classList.toggle("has-image", has);
+    headerPreviewImg.hidden = !has;
+    removeHeaderBtn.hidden = !has;
     if (has) headerPreviewImg.src = headerImage;
     else headerPreviewImg.removeAttribute("src");
   }
@@ -552,6 +629,11 @@
   function renderGallery(images) {
     galleryList.innerHTML = "";
     (images || []).forEach((image) => galleryList.appendChild(galleryThumb(image)));
+    updateGalleryCount();
+  }
+
+  function updateGalleryCount() {
+    galleryCount.textContent = `${galleryList.children.length} de 12`;
   }
 
   galleryInput.addEventListener("change", async (event) => {
@@ -568,6 +650,7 @@
         const dataUrl = await fileToDataUrl(file, 1600);
         const { image } = await App.api(`/api/tables/${current.id}/images`, { method: "POST", body: { image: dataUrl } });
         galleryList.appendChild(galleryThumb(image));
+        updateGalleryCount();
       } catch (error) {
         App.toast(error.message);
       }
@@ -580,10 +663,23 @@
     try {
       await App.api(`/api/tables/${current.id}/images/${item.dataset.id}`, { method: "DELETE" });
       item.remove();
+      updateGalleryCount();
     } catch (error) {
       App.toast(error.message);
     }
   });
+
+  function updateBulkCount() {
+    const names = form.elements.participants_bulk.value.split("\n").map((name) => name.trim()).filter(Boolean);
+    bulkCount.textContent = "Um nome por linha.";
+    if (mode === "create") {
+      participantsMeta.textContent = names.length
+        ? `${names.length} ${names.length === 1 ? "nome" : "nomes"}`
+        : "Nenhum ainda";
+    }
+  }
+
+  form.elements.participants_bulk.addEventListener("input", updateBulkCount);
 
   function openCreate() {
     mode = "create";
@@ -592,6 +688,8 @@
     editorSub.textContent = "Defina os dados e adicione os participantes, um por linha.";
     blockBulk.hidden = false;
     blockManage.hidden = true;
+    blockLocation.hidden = true;
+    participantsMeta.hidden = false;
     deleteBtn.hidden = true;
     fillForm(null);
     openEditor();
@@ -606,6 +704,8 @@
       editorSub.textContent = "Edite os dados e os participantes. As mudanças nos participantes são salvas na hora.";
       blockBulk.hidden = true;
       blockManage.hidden = false;
+      blockLocation.hidden = false;
+      participantsMeta.hidden = false;
       deleteBtn.hidden = false;
       fillForm(table);
       renderParticipants(table.participants);
@@ -618,7 +718,25 @@
 
   function renderParticipants(participants) {
     participantsList.innerHTML = "";
-    participants.forEach((p, index) => participantsList.appendChild(participantRow(p, index)));
+    if (!participants.length) {
+      const empty = document.createElement("p");
+      empty.className = "participants-empty";
+      empty.textContent = "Nenhum participante ainda. Adicione o primeiro abaixo.";
+      participantsList.appendChild(empty);
+    } else {
+      participants.forEach((p, index) => participantsList.appendChild(participantRow(p, index)));
+    }
+    updateParticipantsMeta();
+  }
+
+  function updateParticipantsMeta() {
+    const rows = participantsList.querySelectorAll(".participant-row");
+    const paid = participantsList.querySelectorAll('.participant-row input[data-role="paid"]:checked').length;
+    if (!rows.length) {
+      participantsMeta.textContent = "Nenhum ainda";
+      return;
+    }
+    participantsMeta.textContent = `${rows.length} ${rows.length === 1 ? "participante" : "participantes"} · ${paid} ${paid === 1 ? "pago" : "pagos"}`;
   }
 
   function participantRow(p, index) {
@@ -629,13 +747,16 @@
     row.dataset.note = p.note || "";
     row.innerHTML = `
       <span class="idx">${index + 1}</span>
-      <input type="text" value="${App.escape(p.name)}" data-role="name">
+      <input type="text" value="${App.escape(p.name)}" data-role="name" aria-label="Nome do participante">
       <input type="text" value="${App.escape(p.note || "")}" data-role="note" class="note-input"
         placeholder="Observação" maxlength="120" aria-label="Observação do participante">
-      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)">
-        <input type="checkbox" data-role="paid" ${p.paid ? "checked" : ""} style="width:auto"> Pago
+      <label class="paid-toggle" title="Marcar como pago">
+        <input type="checkbox" data-role="paid" ${p.paid ? "checked" : ""}>
+        <span>Pago</span>
       </label>
-      <button class="del" type="button" data-role="del" title="Excluir">×</button>`;
+      <button class="del" type="button" data-role="del" aria-label="Excluir participante" title="Excluir">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+      </button>`;
     return row;
   }
 
@@ -646,6 +767,7 @@
     try {
       if (event.target.dataset.role === "paid") {
         await App.api(`/api/tables/${current.id}/participants/${pid}`, { method: "PUT", body: { paid: event.target.checked } });
+        updateParticipantsMeta();
         App.toast("Status atualizado");
       }
     } catch (error) { App.toast(error.message); }
@@ -695,6 +817,13 @@
       await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });
       row.remove();
       renumber();
+      if (!participantsList.querySelector(".participant-row")) {
+        const empty = document.createElement("p");
+        empty.className = "participants-empty";
+        empty.textContent = "Nenhum participante ainda. Adicione o primeiro abaixo.";
+        participantsList.appendChild(empty);
+      }
+      updateParticipantsMeta();
     } catch (error) { App.toast(error.message); }
   });
 
@@ -713,7 +842,10 @@
     if (!name) return;
     try {
       const { participant } = await App.api(`/api/tables/${current.id}/participants`, { method: "POST", body: { name } });
+      const empty = participantsList.querySelector(".participants-empty");
+      if (empty) empty.remove();
       participantsList.appendChild(participantRow(participant, participantsList.children.length));
+      updateParticipantsMeta();
       input.value = "";
       input.focus();
     } catch (error) { App.toast(error.message); }
@@ -747,6 +879,7 @@
     const fields = collectFields();
     if (!fields.title) { App.toast("Informe o título."); return; }
     saveBtn.disabled = true;
+    saveBtn.textContent = "Salvando...";
     try {
       if (mode === "create") {
         const participants = fields.participants_bulk.split("\n").map((n) => n.trim()).filter(Boolean);
@@ -766,6 +899,7 @@
       App.toast(error.message);
     } finally {
       saveBtn.disabled = false;
+      saveBtn.textContent = "Salvar";
     }
   });
 

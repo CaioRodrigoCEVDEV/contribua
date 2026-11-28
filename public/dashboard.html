@@ -36,6 +36,7 @@
     </div>
     <div class="actions">
       <span class="who" id="who"></span>
+      <span class="avatar" id="who-avatar" aria-hidden="true"></span>
       <button class="btn icon-button" id="settings-button" type="button" aria-label="Configurações" title="Configurações">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
       </button>
@@ -65,110 +66,162 @@
     </div>
   </main>
 
-  <div class="editor" id="editor">
+  <div class="editor" id="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title">
     <div class="editor-panel">
-      <h2 id="editor-title">Nova tabela</h2>
-      <p class="editor-sub" id="editor-sub">Defina os dados e os participantes.</p>
-
-      <form id="editor-form">
-        <div class="editor-grid">
-        <div class="editor-fields">
-        <div class="row">
-          <label class="field"><span>Título</span>
-            <input type="text" name="title" required placeholder="Ex.: Vaquinha do aniversário">
-          </label>
-          <label class="field"><span>Subtítulo / evento</span>
-            <input type="text" name="subtitle" placeholder="Ex.: Natal 2026">
-          </label>
+      <header class="editor-head">
+        <div class="editor-heading">
+          <h2 id="editor-title">Nova tabela</h2>
+          <p class="editor-sub" id="editor-sub">Defina os dados e os participantes.</p>
         </div>
+        <button class="btn icon-button editor-close" id="editor-close" type="button" aria-label="Fechar" title="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </header>
 
-        <div class="row">
-          <label class="field"><span>Imagem do cabeçalho</span>
-            <input type="file" name="header_image_file" accept="image/png,image/jpeg,image/webp,image/gif">
-            <small>Opcional — aparece junto ao título no link público.</small>
-          </label>
-          <div class="field">
-            <span>Prévia</span>
-            <div class="image-preview" id="header-image-preview" hidden>
-              <img id="header-image-preview-img" alt="Prévia da imagem do cabeçalho">
-              <button class="btn btn-danger" type="button" id="remove-header-image">Remover</button>
+      <form id="editor-form" class="editor-form">
+        <div class="editor-body" id="editor-body">
+          <div class="editor-grid">
+            <div class="editor-fields">
+              <section class="form-section">
+                <h3 class="section-title">Sobre a tabela</h3>
+                <div class="row">
+                  <label class="field"><span>Título</span>
+                    <input type="text" name="title" required placeholder="Ex.: Vaquinha do aniversário">
+                  </label>
+                  <label class="field"><span>Subtítulo / evento</span>
+                    <input type="text" name="subtitle" placeholder="Ex.: Natal 2026">
+                  </label>
+                </div>
+
+                <div class="field">
+                  <span>Imagem do cabeçalho</span>
+                  <div class="image-field" id="header-image-preview">
+                    <div class="image-field-thumb" id="header-image-thumb">
+                      <svg class="image-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>
+                      <img id="header-image-preview-img" alt="Prévia da imagem do cabeçalho" hidden>
+                    </div>
+                    <div class="image-field-body">
+                      <div class="image-field-actions">
+                        <label class="btn btn-sm image-field-pick">Escolher imagem
+                          <input type="file" name="header_image_file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/gif">
+                        </label>
+                        <button class="btn btn-sm btn-ghost" type="button" id="remove-header-image" hidden>Remover</button>
+                      </div>
+                      <small id="header-image-empty">Opcional — aparece junto ao título no link público.</small>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="form-section">
+                <h3 class="section-title">Valores e pagamento</h3>
+                <div class="row">
+                  <label class="field"><span>Rótulo da parcela</span>
+                    <input type="text" name="installment_label" placeholder="Ex.: 1ª PARCELA">
+                  </label>
+                  <label class="field"><span>Vencimento</span>
+                    <input type="text" name="installment_due" placeholder="Ex.: 20/10/2026">
+                  </label>
+                </div>
+
+                <div class="row">
+                  <label class="field"><span>Valor por pessoa</span>
+                    <div class="input-affix"><span class="affix">R$</span>
+                      <input type="number" name="installment_reais" min="0" step="0.01" placeholder="50,00" inputmode="decimal">
+                    </div>
+                  </label>
+                  <label class="field"><span>Valor total</span>
+                    <div class="input-affix"><span class="affix">R$</span>
+                      <input type="number" name="goal_reais" min="0" step="0.01" placeholder="1700,00" inputmode="decimal">
+                    </div>
+                    <small>Opcional — usado para o percentual.</small>
+                  </label>
+                </div>
+
+                <div class="row">
+                  <label class="field"><span>Nome da beneficiária do Pix</span>
+                    <input type="text" name="pix_name" placeholder="Ex.: Julia">
+                  </label>
+                  <label class="field"><span>Chave Pix</span>
+                    <input type="text" name="pix_key" placeholder="CPF, e-mail, telefone...">
+                  </label>
+                </div>
+
+                <label class="switch-row">
+                  <span class="switch-copy">
+                    <b>Permitir marcação no link público</b>
+                    <small>Quem abrir o link pode marcar o próprio pagamento.</small>
+                  </span>
+                  <input type="checkbox" name="allow_public_edit" class="switch-input" aria-label="Permitir marcação no link público" checked>
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+              </section>
             </div>
-            <small class="muted" id="header-image-empty">Nenhuma imagem selecionada.</small>
-          </div>
-        </div>
 
-        <div class="row">
-          <label class="field"><span>Rótulo da parcela</span>
-            <input type="text" name="installment_label" placeholder="Ex.: 1ª PARCELA">
-          </label>
-          <label class="field"><span>Vencimento</span>
-            <input type="text" name="installment_due" placeholder="Ex.: 20/10/2026">
-          </label>
-        </div>
+            <div class="editor-participants">
+              <section class="form-section">
+                <div class="section-head">
+                  <h3 class="section-title">Participantes</h3>
+                  <span class="section-meta" id="participants-meta"></span>
+                </div>
 
-        <div class="row">
-          <label class="field"><span>Valor por pessoa (R$)</span>
-            <input type="number" name="installment_reais" min="0" step="0.01" placeholder="50,00">
-          </label>
-          <label class="field"><span>Valor total (R$)</span>
-            <input type="number" name="goal_reais" min="0" step="0.01" placeholder="1700,00">
-            <small>Opcional — usado para o percentual.</small>
-          </label>
-        </div>
+                <div id="block-bulk">
+                  <label class="field bulk">
+                    <textarea name="participants_bulk" aria-label="Participantes, um nome por linha" placeholder="Caio&#10;Jasson Santos&#10;Leda"></textarea>
+                    <small id="bulk-count">Um nome por linha.</small>
+                  </label>
+                </div>
 
-        <div class="row">
-          <label class="field"><span>Nome da beneficiária do Pix</span>
-            <input type="text" name="pix_name" placeholder="Ex.: Julia">
-          </label>
-          <label class="field"><span>Chave Pix</span>
-            <input type="text" name="pix_key" placeholder="CPF, e-mail, telefone...">
-          </label>
-        </div>
-
-        <label class="field" style="display:flex;align-items:center;gap:10px">
-          <input type="checkbox" name="allow_public_edit" checked style="width:auto">
-          <span style="margin:0">Permitir que o link público marque pagamentos</span>
-        </label>
-
-        </div>
-
-        <div class="editor-participants">
-        <div id="block-bulk">
-          <div class="section-title">Participantes (um por linha)</div>
-          <label class="field bulk"><textarea name="participants_bulk" placeholder="Caio&#10;Jasson Santos&#10;Leda"></textarea></label>
-        </div>
-
-        <div id="block-manage" hidden>
-          <div class="section-title">Participantes</div>
-          <div class="participants-list" id="participants-list"></div>
-          <div class="add-row">
-            <input type="text" id="new-participant" placeholder="Nome do participante">
-            <button class="btn" id="add-participant" type="button">Adicionar</button>
+                <div id="block-manage" hidden>
+                  <div class="participants">
+                    <div class="participants-head" aria-hidden="true">
+                      <span>#</span><span>Nome</span><span>Observação</span><span>Pago</span><span></span>
+                    </div>
+                    <div class="participants-list" id="participants-list"></div>
+                  </div>
+                  <div class="add-row">
+                    <input type="text" id="new-participant" placeholder="Nome do participante" aria-label="Nome do novo participante">
+                    <button class="btn" id="add-participant" type="button">Adicionar</button>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
 
-          <div class="divider"></div>
-          <div class="section-title">Local (carrossel e mapa)</div>
-          <label class="field"><span>Endereço do local (opcional)</span>
-            <input type="text" name="location_address" placeholder="Ex.: Rua das Flores, 123 — Centro, Cidade">
-          </label>
-          <label class="field"><span>Link do Google Maps</span>
-            <input type="text" name="location_url" placeholder="https://maps.app.goo.gl/...">
-            <small>Cole o link do Google Maps do local.</small>
-          </label>
-          <label class="field"><span>Fotos do local</span>
-            <input type="file" id="gallery-input" accept="image/*" multiple>
-            <small>Até 12 fotos. Aparecem na página pública e não saem no print.</small>
-          </label>
-          <div class="gallery-list" id="gallery-list"></div>
-        </div>
-        </div>
+          <section class="form-section location-section" id="block-location" hidden>
+            <h3 class="section-title">Local do evento</h3>
+            <div class="row row-wide">
+              <label class="field"><span>Endereço do local (opcional)</span>
+                <input type="text" name="location_address" placeholder="Ex.: Rua das Flores, 123 — Centro, Cidade">
+              </label>
+              <label class="field"><span>Link do Google Maps</span>
+                <input type="text" name="location_url" placeholder="https://maps.app.goo.gl/...">
+                <small>Cole o link do Google Maps do local.</small>
+              </label>
+            </div>
+            <div class="field">
+              <div class="section-head">
+                <span class="field-label">Fotos do local</span>
+                <span class="section-meta" id="gallery-count">0 de 12</span>
+              </div>
+              <div class="image-field-actions">
+                <label class="btn btn-sm image-field-pick">Adicionar fotos
+                  <input type="file" id="gallery-input" class="sr-only" accept="image/*" multiple>
+                </label>
+                <small class="muted">Até 12 fotos. Aparecem na página pública e não saem no print.</small>
+              </div>
+              <div class="gallery-list" id="gallery-list"></div>
+            </div>
+          </section>
         </div>
 
-        <div class="editor-actions">
+        <footer class="editor-actions">
           <button class="btn btn-danger" id="delete-table" type="button" hidden>Excluir tabela</button>
-          <button class="btn" id="cancel" type="button">Fechar</button>
-          <button class="btn btn-primary" type="submit" id="save-table">Salvar</button>
-        </div>
+          <div class="editor-actions-right">
+            <button class="btn" id="cancel" type="button">Fechar</button>
+            <button class="btn btn-primary" type="submit" id="save-table">Salvar</button>
+          </div>
+        </footer>
       </form>
     </div>
   </div>

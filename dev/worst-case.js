@@ -68,7 +68,7 @@
       received_cents: paid * table.installment_cents,
       pending_cents: (total - paid) * table.installment_cents,
       goal_cents: table.total_goal_cents,
-      received_goal_cents: money(paid * table.installment_cents)
+      received_goal_cents: paid * table.installment_cents
     };
   }
 
@@ -119,6 +119,18 @@
         note: i % 7 === 0 ? "Vai levar um convidado." : "",
         position: i
       }));
+    } else if (state === "empty") {
+      participants = [];
+      base.title = "Vaquinha recém-criada";
+      base.subtitle = "";
+      base.installment_label = "1ª PARCELA";
+      base.installment_due = "";
+      base.installment_cents = 5000;
+      base.pix_name = "";
+      base.pix_key = "";
+      base.location_address = "";
+      base.location_url = "";
+      base.images = [];
     } else if (state === "demo") {
       participants = [
         { id: "p0", name: "Ana Souza", paid: true, note: "", position: 0 },
@@ -133,6 +145,7 @@
       base.installment_cents = 5000;
       base.pix_name = "Ana Souza";
       base.pix_key = "ana@example.com";
+      base.header_image = "/og-default.png";
       base.location_address = "";
       base.location_url = "";
       base.images = [];
@@ -283,6 +296,34 @@
     }
     if (path === "/api/auth/me") return json({ user: DEMO_USER });
     if (path === "/api/tables") return json({ tables });
+    if (/^\/api\/tables\/[^/]+$/.test(path)) return json({ table: poster });
+    if (/^\/api\/tables\/[^/]+\/participants/.test(path)) {
+      const method = (init && init.method) || "GET";
+      if (method === "POST") {
+        let body = {};
+        try { body = JSON.parse(init.body || "{}"); } catch { /* ignora */ }
+        const participant = { id: `p${Date.now()}`, name: body.name || "", paid: false, note: "", position: poster.participants.length };
+        poster.participants.push(participant);
+        poster.summary = summarize(poster);
+        return json({ participant });
+      }
+      if (method === "PUT") {
+        let body = {};
+        try { body = JSON.parse(init.body || "{}"); } catch { /* ignora */ }
+        const id = path.split("/").pop();
+        const participant = poster.participants.find((p) => p.id === id);
+        if (participant) Object.assign(participant, body);
+        poster.summary = summarize(poster);
+        return json({ participant });
+      }
+      if (method === "DELETE") {
+        const id = path.split("/").pop();
+        poster.participants = poster.participants.filter((p) => p.id !== id);
+        poster.summary = summarize(poster);
+        return json({ ok: true });
+      }
+      return json({ participants: poster.participants });
+    }
     if (path === "/api/settings") {
       return json({
         settings: {
@@ -327,9 +368,29 @@
     document.body.appendChild(bar);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountToggle);
-  } else {
+  function autoOpen() {
+    const target = new URLSearchParams(location.search).get("open");
+    if (!target) return;
+    const selector = target === "settings" ? "#settings-button"
+      : target === "create" ? "#new-table"
+      : '[data-action="edit"]';
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = document.querySelector(selector);
+      if (!el && tries++ < 100) return;
+      clearInterval(timer);
+      if (el) el.click();
+    }, 50);
+  }
+
+  function boot() {
     mountToggle();
+    autoOpen();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
   }
 })();

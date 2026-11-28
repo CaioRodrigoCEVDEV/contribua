@@ -40,6 +40,7 @@ window.App = {
 
     return new Promise((resolve) => {
       const previouslyFocused = document.activeElement;
+      const previousOverflow = document.body.style.overflow;
       const overlay = document.createElement("div");
       overlay.className = "modal-overlay";
       overlay.innerHTML = `
@@ -61,6 +62,7 @@ window.App = {
 
       function close(result) {
         document.removeEventListener("keydown", onKeydown);
+        document.body.style.overflow = previousOverflow;
         overlay.remove();
         if (previouslyFocused && previouslyFocused.focus) previouslyFocused.focus();
         resolve(result);
@@ -86,6 +88,7 @@ window.App = {
       overlay.addEventListener("click", (event) => { if (event.target === overlay) close(false); });
       document.addEventListener("keydown", onKeydown);
 
+      document.body.style.overflow = "hidden";
       document.body.appendChild(overlay);
       (danger ? cancelBtn : confirmBtn).focus();
     });

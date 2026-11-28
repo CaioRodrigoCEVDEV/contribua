@@ -96,3 +96,21 @@ test("nomes longos de itens não vazam dos cards", async () => {
   assert.match(poster, /\.buffet-title-row h3\s*\{[^}]*overflow-wrap:\s*anywhere/);
   assert.match(platform, /\.buffet-admin-head strong\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
+
+test("modal de cancelar reserva fica sobreposto no mobile", async () => {
+  const css = await readFile(join(root, "public", "buffet-page.css"), "utf8");
+  const overlay = /\.modal-overlay\s*\{([^}]*)\}/.exec(css);
+  assert.ok(overlay, "a página do buffet precisa estilizar o modal do App.confirm");
+  assert.match(overlay[1], /position:\s*fixed/);
+  assert.match(overlay[1], /inset:\s*0/);
+  assert.match(css, /\.modal-overlay\s+\.modal\s*\{[^}]*max-height:/);
+  assert.match(
+    css,
+    /@media\s*\(max-width:\s*520px\)\s*\{[\s\S]*?\.modal-actions\s*\{[^}]*flex-direction:\s*column-reverse/
+  );
+  assert.match(css, /\.modal-actions\s+\.btn-danger-solid\s*\{/);
+
+  const common = await readFile(join(root, "public", "common.js"), "utf8");
+  assert.match(common, /document\.body\.style\.overflow = "hidden"/);
+  assert.match(common, /document\.body\.style\.overflow = previousOverflow/);
+});

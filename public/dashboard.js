@@ -25,6 +25,8 @@
 
   function applyTheme(theme, persist) {
     document.documentElement.dataset.theme = theme;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#06120e" : "#063b2c");
     if (persist) {
       try { localStorage.setItem("contribua-theme", theme); } catch (error) { /* ignora */ }
     }

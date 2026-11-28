@@ -17,7 +17,7 @@ const items = [
 ];
 
 const claims = [
-  { id: "c1", item_id: "b1", name: "Ana", quantity: 1 },
+  { id: "c1", item_id: "b1", participant_id: "p1", name: "Ana", quantity: 1 },
   { id: "c2", item_id: "b1", name: "Bruno", quantity: 1 }
 ];
 
@@ -50,8 +50,8 @@ test("monta o buffet com reservas, restante e URL da imagem", () => {
     has_image: true,
     image_url: "/buffet/peru.jpg",
     claims: [
-      { id: "c1", name: "Ana", quantity: 1 },
-      { id: "c2", name: "Bruno", quantity: 1 }
+      { id: "c1", participant_id: "p1", name: "Ana", quantity: 1 },
+      { id: "c2", participant_id: null, name: "Bruno", quantity: 1 }
     ],
     claimed: 2,
     remaining: 0
@@ -60,6 +60,26 @@ test("monta o buffet com reservas, restante e URL da imagem", () => {
   assert.equal(buffet[1].image_url, "");
   assert.equal(buffet[1].claimed, 0);
   assert.equal(buffet[1].remaining, 1);
+});
+
+test("aceita várias pessoas no mesmo item mesmo com quantidade 1", () => {
+  const crowded = buildBuffet(
+    [{ id: "b1", name: "Bolo", description: "", quantity: 1, image: "", category: "sobremesas" }],
+    [
+      { id: "c1", item_id: "b1", participant_id: "p1", name: "Ana", quantity: 1 },
+      { id: "c2", item_id: "b1", participant_id: "p2", name: "Bruno", quantity: 1 },
+      { id: "c3", item_id: "b1", participant_id: "p3", name: "Carla", quantity: 1 }
+    ],
+    "festa"
+  );
+
+  assert.equal(crowded[0].claims.length, 3);
+  assert.equal(crowded[0].claimed, 3);
+  assert.equal(crowded[0].remaining, 0);
+  assert.deepEqual(
+    crowded[0].claims.map((claim) => claim.participant_id),
+    ["p1", "p2", "p3"]
+  );
 });
 
 test("usa a rota pública para fotos enviadas pelo organizador", () => {
@@ -182,6 +202,8 @@ test("schema guarda itens e reservas com token de cancelamento", async () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS buffet_claims/);
   assert.match(sql, /token\s+text NOT NULL DEFAULT ''/);
   assert.match(sql, /ALTER TABLE buffet_claims ADD COLUMN IF NOT EXISTS token/);
+  assert.match(sql, /ALTER TABLE buffet_claims\s+ADD COLUMN IF NOT EXISTS participant_id/);
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS buffet_claims_participant_item_idx/);
   assert.match(sql, /ALTER TABLE buffet_items ADD COLUMN IF NOT EXISTS category/);
   assert.match(sql, /ON DELETE CASCADE/);
 
@@ -275,4 +297,26 @@ test("página dedicada do buffet agrupa e reserva os itens", async () => {
 
   const server = await readFile(join(root, "src", "server.js"), "utf8");
   assert.match(server, /app\.get\("\/t\/:slug\/buffet"/);
+});
+
+test("página pública permite escolher participantes e várias pessoas por item", async () => {
+  const js = await readFile(join(root, "public", "buffet-page.js"), "utf8");
+  assert.match(js, /function registeredParticipants/);
+  assert.match(js, /select name="participant"/);
+  assert.match(js, /participantId/);
+  assert.match(js, /Reservar também/);
+  assert.doesNotMatch(js, /Já reservado/);
+  assert.doesNotMatch(js, /item\.remaining > 0/);
+  assert.doesNotMatch(js, /max="\$\{item\.remaining\}"/);
+  assert.match(js, /body: \{ participantId: participantId \|\| undefined, name, quantity \}/);
+
+  const route = await readFile(join(root, "src", "routes", "public.js"), "utf8");
+  assert.match(route, /participantId/);
+  assert.match(route, /INSERT INTO buffet_claims \(item_id, participant_id, name, quantity, token\)/);
+  assert.doesNotMatch(route, /Este item já foi todo reservado/);
+  assert.doesNotMatch(route, /Restam apenas/);
+
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+  assert.match(css, /\.buffet-claim-field\s*\{/);
+  assert.match(css, /\.buffet-claim-form select/);
 });

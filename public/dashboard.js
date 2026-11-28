@@ -754,7 +754,7 @@
     const el = document.createElement("article");
     el.className = "buffet-admin-item";
     el.dataset.id = item.id;
-    const pct = item.quantity > 0 ? Math.round((item.claimed / item.quantity) * 100) : 0;
+    const pct = item.quantity > 0 ? Math.min(100, Math.round((item.claimed / item.quantity) * 100)) : 0;
     const group = buffetGroupMeta(buffetItemCategory(item));
     const media = item.image_url
       ? `<img src="${App.escape(item.image_url)}" alt="" loading="lazy">`

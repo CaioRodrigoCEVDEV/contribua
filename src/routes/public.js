@@ -153,8 +153,29 @@ router.post("/:slug/buffet/:itemId/claim", async (req, res, next) => {
       return res.status(404).json({ error: "Item não encontrado." });
     }
 
-    const name = String(req.body?.name || "").trim().slice(0, 80);
-    if (!name) return res.status(400).json({ error: "Informe seu nome para reservar." });
+    /*
+     * A reserva pode vir de um participante já cadastrado (preferencial) ou de
+     * alguém fora da lista, que digita o próprio nome. O vínculo pelo id evita
+     * duplicar a mesma pessoa no item e mantém o nome atualizado pelo cadastro.
+     */
+    const participantId = String(req.body?.participantId || "").trim();
+    let participant = null;
+    let name = "";
+    if (participantId) {
+      if (!UUID_RE.test(participantId)) {
+        return res.status(404).json({ error: "Participante não encontrado." });
+      }
+      const { rows } = await query(
+        "SELECT id, name FROM participants WHERE id = $1 AND table_id = $2",
+        [participantId, table.id]
+      );
+      participant = rows[0];
+      if (!participant) return res.status(404).json({ error: "Participante não encontrado." });
+      name = participant.name;
+    } else {
+      name = String(req.body?.name || "").trim().slice(0, 80);
+      if (!name) return res.status(400).json({ error: "Escolha quem vai levar." });
+    }
     const quantity = toQuantity(req.body?.quantity, 1);
 
     client = await pool.connect();
@@ -169,27 +190,37 @@ router.post("/:slug/buffet/:itemId/claim", async (req, res, next) => {
       return res.status(404).json({ error: "Item não encontrado." });
     }
 
-    const { rows: sumRows } = await client.query(
-      "SELECT COALESCE(SUM(quantity), 0)::int AS claimed FROM buffet_claims WHERE item_id = $1",
-      [item.id]
-    );
-    const remaining = Math.max(0, item.quantity - sumRows[0].claimed);
-    if (remaining <= 0) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ error: "Este item já foi todo reservado." });
-    }
-    if (quantity > remaining) {
-      await client.query("ROLLBACK");
-      return res.status(400).json({
-        error: `Restam apenas ${remaining} ${remaining === 1 ? "unidade" : "unidades"} deste item.`
-      });
+    if (participant) {
+      const { rows: existing } = await client.query(
+        "SELECT id FROM buffet_claims WHERE item_id = $1 AND participant_id = $2",
+        [item.id, participant.id]
+      );
+      if (existing[0]) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: `${name} já está nesta reserva.` });
+      }
     }
 
+    /*
+     * A quantidade do item é só uma referência: o item pode receber várias
+     * pessoas mesmo que a meta já tenha sido atingida.
+     */
     const token = randomUUID();
-    const { rows: claimRows } = await client.query(
-      "INSERT INTO buffet_claims (item_id, name, quantity, token) VALUES ($1, $2, $3, $4) RETURNING id, name, quantity",
-      [item.id, name, quantity, token]
-    );
+    let claimRows;
+    try {
+      ({ rows: claimRows } = await client.query(
+        `INSERT INTO buffet_claims (item_id, participant_id, name, quantity, token)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, participant_id, name, quantity`,
+        [item.id, participant ? participant.id : null, name, quantity, token]
+      ));
+    } catch (error) {
+      if (error.code === "23505") {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: `${name} já está nesta reserva.` });
+      }
+      throw error;
+    }
     await client.query("COMMIT");
 
     res.status(201).json({

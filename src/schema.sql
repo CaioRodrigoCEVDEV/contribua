@@ -99,17 +99,27 @@ ALTER TABLE buffet_items ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT
 CREATE INDEX IF NOT EXISTS buffet_items_table_idx ON buffet_items (table_id, position);
 
 CREATE TABLE IF NOT EXISTS buffet_claims (
-  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  item_id    uuid NOT NULL REFERENCES buffet_items(id) ON DELETE CASCADE,
-  name       text NOT NULL,
-  quantity   integer NOT NULL DEFAULT 1,
-  token      text NOT NULL DEFAULT '',
-  created_at timestamptz NOT NULL DEFAULT now()
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_id        uuid NOT NULL REFERENCES buffet_items(id) ON DELETE CASCADE,
+  participant_id uuid REFERENCES participants(id) ON DELETE SET NULL,
+  name           text NOT NULL,
+  quantity       integer NOT NULL DEFAULT 1,
+  token          text NOT NULL DEFAULT '',
+  created_at     timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE buffet_claims ADD COLUMN IF NOT EXISTS token text NOT NULL DEFAULT '';
 
+-- Reserva vinculada a um participante cadastrado. Várias pessoas podem se
+-- vincular ao mesmo item, mas cada participante entra uma única vez.
+ALTER TABLE buffet_claims
+  ADD COLUMN IF NOT EXISTS participant_id uuid REFERENCES participants(id) ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS buffet_claims_item_idx ON buffet_claims (item_id, created_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS buffet_claims_participant_item_idx
+  ON buffet_claims (item_id, participant_id)
+  WHERE participant_id IS NOT NULL;
 
 -- Renomeia a coluna antiga (bancos já criados antes do rebrand para "Contribua").
 DO $$

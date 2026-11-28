@@ -80,6 +80,7 @@ export function buildBuffet(items, claims, slug) {
     if (!claimsByItem.has(claim.item_id)) claimsByItem.set(claim.item_id, []);
     claimsByItem.get(claim.item_id).push({
       id: claim.id,
+      participant_id: claim.participant_id || null,
       name: claim.name,
       quantity: claim.quantity
     });
@@ -124,7 +125,7 @@ export async function loadBuffet(table) {
   if (!items.length) return [];
 
   const { rows: claims } = await query(
-    `SELECT c.id, c.item_id, c.name, c.quantity
+    `SELECT c.id, c.item_id, c.participant_id, c.name, c.quantity
        FROM buffet_claims c
        JOIN buffet_items i ON i.id = c.item_id
       WHERE i.table_id = $1

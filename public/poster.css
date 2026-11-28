@@ -367,8 +367,12 @@ td:nth-child(4) { text-align:center; min-width:125px; color:#6d747b; }
 .buffet-claim-button:active { transform: scale(.98); }
 .buffet-claim-button:disabled { background: #d7e2de; color: #6d7a73; cursor: default; }
 .buffet-claim-form { display: grid; gap: 8px; margin-top: auto; }
-.buffet-claim-form input { width: 100%; border: 1px solid #d7e2de; border-radius: 10px; padding: 9px 11px; font: 15px inherit; color: var(--ink); background: #fff; }
-.buffet-claim-form input:focus { outline: none; border-color: #07844e; box-shadow: 0 0 0 3px #00c98933; }
+.buffet-claim-field { display: grid; gap: 5px; }
+.buffet-claim-field > span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.buffet-claim-form input,
+.buffet-claim-form select { width: 100%; border: 1px solid #d7e2de; border-radius: 10px; padding: 9px 11px; font: 15px inherit; color: var(--ink); background: #fff; }
+.buffet-claim-form input:focus,
+.buffet-claim-form select:focus { outline: none; border-color: #07844e; box-shadow: 0 0 0 3px #00c98933; }
 .buffet-claim-qty { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; align-items: center; }
 .buffet-claim-qty span { color: var(--muted); font-size: 13px; font-weight: 700; }
 .buffet-claim-form-actions { display: flex; gap: 8px; }
@@ -385,7 +389,8 @@ td:nth-child(4) { text-align:center; min-width:125px; color:#6d747b; }
 [data-theme="dark"] .buffet-bar { background: #263a31; }
 [data-theme="dark"] .buffet-claims li { background: #1e2b25; color: #c7d6ce; }
 [data-theme="dark"] .buffet-claims li.is-mine { background: #123326; color: #4fd79a; }
-[data-theme="dark"] .buffet-claim-form input { background: #101915; border-color: #2f443a; color: #e8f0ec; }
+[data-theme="dark"] .buffet-claim-form input,
+[data-theme="dark"] .buffet-claim-form select { background: #101915; border-color: #2f443a; color: #e8f0ec; }
 [data-theme="dark"] .buffet-claim-form-actions .buffet-secondary { background: #1e2b25; color: #c7d6ce; }
 
 @media (max-width: 760px) {

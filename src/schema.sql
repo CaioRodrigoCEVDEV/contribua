@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS table_images (
 CREATE INDEX IF NOT EXISTS table_images_idx ON table_images (table_id, position);
 
 -- Buffet: itens que os convidados podem levar e as reservas feitas no link público.
+-- A quantidade deixou de existir: o item é apenas algo que alguém se dispõe a
+-- levar, e várias pessoas podem se vincular ao mesmo item. Bancos antigos podem
+-- manter a coluna `quantity`, que não é mais lida nem escrita pela aplicação.
 CREATE TABLE IF NOT EXISTS buffet_items (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   table_id    uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
@@ -88,7 +91,6 @@ CREATE TABLE IF NOT EXISTS buffet_items (
   description text NOT NULL DEFAULT '',
   -- data URL de upload ou caminho de uma foto automática em /buffet.
   image       text NOT NULL DEFAULT '',
-  quantity    integer NOT NULL DEFAULT 1,
   category    text NOT NULL DEFAULT '',
   position    integer NOT NULL DEFAULT 0,
   created_at  timestamptz NOT NULL DEFAULT now()
@@ -103,7 +105,6 @@ CREATE TABLE IF NOT EXISTS buffet_claims (
   item_id        uuid NOT NULL REFERENCES buffet_items(id) ON DELETE CASCADE,
   participant_id uuid REFERENCES participants(id) ON DELETE SET NULL,
   name           text NOT NULL,
-  quantity       integer NOT NULL DEFAULT 1,
   token          text NOT NULL DEFAULT '',
   created_at     timestamptz NOT NULL DEFAULT now()
 );

@@ -61,12 +61,6 @@ export function correctLegacyAutoImage(image, name) {
   return autoImageForName(name) || image;
 }
 
-export function toQuantity(value, fallback = 1) {
-  const n = Math.round(Number(value));
-  if (!Number.isFinite(n) || n < 1) return fallback;
-  return Math.min(99, n);
-}
-
 /*
  * Monta o buffet a partir das linhas do banco. Imagens de upload ficam como
  * data URL e são expostas por uma rota pública; as fotos automáticas são
@@ -81,14 +75,12 @@ export function buildBuffet(items, claims, slug) {
     claimsByItem.get(claim.item_id).push({
       id: claim.id,
       participant_id: claim.participant_id || null,
-      name: claim.name,
-      quantity: claim.quantity
+      name: claim.name
     });
   }
 
   return items.map((item) => {
     const itemClaims = claimsByItem.get(item.id) || [];
-    const claimed = itemClaims.reduce((sum, claim) => sum + claim.quantity, 0);
     const storedImage = typeof item.image === "string" ? item.image : "";
     const image = correctLegacyAutoImage(storedImage, item.name);
     const hasImage = image ? true : item.image === undefined && Boolean(item.has_image);
@@ -103,20 +95,18 @@ export function buildBuffet(items, claims, slug) {
       id: item.id,
       name: item.name,
       description: item.description,
-      quantity: item.quantity,
       category: item.category || "",
       has_image: hasImage,
       image_url: imageUrl,
       claims: itemClaims,
-      claimed,
-      remaining: Math.max(0, item.quantity - claimed)
+      claimants: itemClaims.length
     };
   });
 }
 
 export async function loadBuffet(table) {
   const { rows: items } = await query(
-    `SELECT id, name, description, quantity, category, image
+    `SELECT id, name, description, category, image
        FROM buffet_items
       WHERE table_id = $1
       ORDER BY position, created_at`,
@@ -125,7 +115,7 @@ export async function loadBuffet(table) {
   if (!items.length) return [];
 
   const { rows: claims } = await query(
-    `SELECT c.id, c.item_id, c.participant_id, c.name, c.quantity
+    `SELECT c.id, c.item_id, c.participant_id, c.name
        FROM buffet_claims c
        JOIN buffet_items i ON i.id = c.item_id
       WHERE i.table_id = $1
@@ -140,10 +130,10 @@ export function buffetSummary(buffet) {
   return buffet.reduce(
     (acc, item) => {
       acc.items += 1;
-      acc.units += item.quantity;
-      acc.claimed += item.claimed;
+      acc.claimants += item.claimants;
+      if (item.claimants > 0) acc.covered += 1;
       return acc;
     },
-    { items: 0, units: 0, claimed: 0 }
+    { items: 0, covered: 0, claimants: 0 }
   );
 }

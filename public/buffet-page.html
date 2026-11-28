@@ -38,9 +38,15 @@
           <h1 id="buffet-title">Buffet</h1>
           <p id="buffet-subtitle">Escolha o que você vai levar e veja o que ainda falta.</p>
         </div>
-        <div class="buffet-progress-card" aria-live="polite">
-          <strong id="buffet-progress">0 de 0</strong>
-          <span>reservados</span>
+        <div class="buffet-hero-side">
+          <div class="buffet-progress-card" aria-live="polite">
+            <strong id="buffet-progress">0 de 0</strong>
+            <span>itens com alguém</span>
+          </div>
+          <button class="buffet-print-button" id="buffet-print" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"></path><rect x="6" y="14" width="12" height="7"></rect><path d="M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"></path></svg>
+            Imprimir lista
+          </button>
         </div>
       </div>
     </div>
@@ -48,6 +54,7 @@
 
   <main class="buffet-page-main">
     <div class="buffet-page-inner">
+      <div class="buffet-filters" id="buffet-filters" role="group" aria-label="Filtrar itens do buffet"></div>
       <nav class="buffet-index" id="buffet-index" aria-label="Grupos do buffet"></nav>
       <div id="buffet-groups"></div>
     </div>
@@ -63,8 +70,21 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <div class="modal-overlay" id="buffet-share-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="buffet-share-title">
+      <h3 class="modal-title" id="buffet-share-title">Lista do buffet</h3>
+      <p class="modal-message">Escolha como quer compartilhar o que cada pessoa vai levar.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-share="close">Fechar</button>
+        <button type="button" class="btn" data-share="copy">Copiar texto</button>
+        <button type="button" class="btn btn-primary" data-share="image">Gerar imagem</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/common.js"></script>
   <script src="/buffet-images.js"></script>
+  <script src="/vendor/html2canvas.min.js"></script>
   <script src="/buffet-page.js"></script>
 </body>
 </html>

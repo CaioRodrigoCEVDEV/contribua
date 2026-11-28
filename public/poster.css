@@ -350,12 +350,9 @@ td:nth-child(4) { text-align:center; min-width:125px; color:#6d747b; }
 .buffet-badge { flex-shrink: 0; padding: 4px 8px; border-radius: 999px; background: #e8f3ed; color: #087b49; font-size: 12px; font-weight: 800; }
 .buffet-badge.is-full { background: #c9f4dd; }
 .buffet-desc { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
-.buffet-bar { height: 7px; border-radius: 999px; background: #e2e8e7; overflow: hidden; }
-.buffet-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0a9a5c, #16d97e); transition: width .35s ease; }
 .buffet-claims { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .buffet-claims li { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 9px; border-radius: 999px; background: #f1f6f3; color: #384c43; font-size: 12px; font-weight: 600; }
 .buffet-claims li span { overflow-wrap: anywhere; }
-.buffet-claims li b { font-weight: 800; }
 .buffet-claims li.is-mine { background: #c9f4dd; color: #087b49; }
 .buffet-claims li button { border: 0; background: transparent; color: inherit; cursor: pointer; font: 700 15px/1 inherit; padding: 0 2px; opacity: .7; border-radius: 999px; }
 .buffet-claims li button:hover { opacity: 1; background: #00000014; }
@@ -373,8 +370,6 @@ td:nth-child(4) { text-align:center; min-width:125px; color:#6d747b; }
 .buffet-claim-form select { width: 100%; border: 1px solid #d7e2de; border-radius: 10px; padding: 9px 11px; font: 15px inherit; color: var(--ink); background: #fff; }
 .buffet-claim-form input:focus,
 .buffet-claim-form select:focus { outline: none; border-color: #07844e; box-shadow: 0 0 0 3px #00c98933; }
-.buffet-claim-qty { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; align-items: center; }
-.buffet-claim-qty span { color: var(--muted); font-size: 13px; font-weight: 700; }
 .buffet-claim-form-actions { display: flex; gap: 8px; }
 .buffet-claim-form-actions button { flex: 1; border: 0; border-radius: 10px; padding: 9px 10px; font: 700 14px inherit; cursor: pointer; }
 .buffet-claim-form-actions .buffet-secondary { background: #eef3f1; color: #34413c; }
@@ -386,7 +381,6 @@ td:nth-child(4) { text-align:center; min-width:125px; color:#6d747b; }
 [data-theme="dark"] .buffet-title-row h3 { color: #e8f0ec; }
 [data-theme="dark"] .buffet-media { background: #1c2a24; }
 [data-theme="dark"] .buffet-badge { background: #1e332a; color: #4fd79a; }
-[data-theme="dark"] .buffet-bar { background: #263a31; }
 [data-theme="dark"] .buffet-claims li { background: #1e2b25; color: #c7d6ce; }
 [data-theme="dark"] .buffet-claims li.is-mine { background: #123326; color: #4fd79a; }
 [data-theme="dark"] .buffet-claim-form input,

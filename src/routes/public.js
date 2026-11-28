@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool, query } from "../db.js";
-import { loadBuffet, toQuantity, buffetSummary } from "../buffet.js";
+import { loadBuffet, buffetSummary } from "../buffet.js";
 
 const router = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -176,12 +176,11 @@ router.post("/:slug/buffet/:itemId/claim", async (req, res, next) => {
       name = String(req.body?.name || "").trim().slice(0, 80);
       if (!name) return res.status(400).json({ error: "Escolha quem vai levar." });
     }
-    const quantity = toQuantity(req.body?.quantity, 1);
 
     client = await pool.connect();
     await client.query("BEGIN");
     const { rows: itemRows } = await client.query(
-      "SELECT id, quantity FROM buffet_items WHERE id = $1 AND table_id = $2 FOR UPDATE",
+      "SELECT id FROM buffet_items WHERE id = $1 AND table_id = $2 FOR UPDATE",
       [req.params.itemId, table.id]
     );
     const item = itemRows[0];
@@ -202,17 +201,16 @@ router.post("/:slug/buffet/:itemId/claim", async (req, res, next) => {
     }
 
     /*
-     * A quantidade do item é só uma referência: o item pode receber várias
-     * pessoas mesmo que a meta já tenha sido atingida.
+     * Não há limite de quantidade: o item pode receber várias pessoas.
      */
     const token = randomUUID();
     let claimRows;
     try {
       ({ rows: claimRows } = await client.query(
-        `INSERT INTO buffet_claims (item_id, participant_id, name, quantity, token)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id, participant_id, name, quantity`,
-        [item.id, participant ? participant.id : null, name, quantity, token]
+        `INSERT INTO buffet_claims (item_id, participant_id, name, token)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, participant_id, name`,
+        [item.id, participant ? participant.id : null, name, token]
       ));
     } catch (error) {
       if (error.code === "23505") {

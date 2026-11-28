@@ -166,9 +166,8 @@
     }
     buffetSection.hidden = false;
 
-    const units = items.reduce((sum, item) => sum + item.quantity, 0);
-    const claimed = items.reduce((sum, item) => sum + item.claimed, 0);
-    buffetProgress.textContent = `${claimed} de ${units} reservados`;
+    const covered = items.filter((item) => (item.claimants || 0) > 0).length;
+    buffetProgress.textContent = `${covered} de ${items.length} reservados`;
 
     const href = `/t/${encodeURIComponent(slug)}/buffet`;
     buffetOpen.href = href;

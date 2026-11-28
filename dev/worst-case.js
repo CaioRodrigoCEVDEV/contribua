@@ -72,19 +72,20 @@
     };
   }
 
-  function buffetItem(id, name, quantity, claims, extra = {}) {
-    const claimed = claims.reduce((sum, claim) => sum + claim.quantity, 0);
+  function buffetItem(id, name, claims, extra = {}) {
     return {
       id,
       name,
       description: extra.description || "",
-      quantity,
       category: extra.category || "",
       has_image: Boolean(extra.image_url),
       image_url: extra.image_url || "",
-      claims,
-      claimed,
-      remaining: Math.max(0, quantity - claimed)
+      claims: claims.map((claim) => ({
+        id: claim.id,
+        participant_id: claim.participant_id || null,
+        name: claim.name
+      })),
+      claimants: claims.length
     };
   }
 
@@ -92,55 +93,55 @@
     return buffet.reduce(
       (acc, item) => {
         acc.items += 1;
-        acc.units += item.quantity;
-        acc.claimed += item.claimed;
+        acc.claimants += item.claimants || 0;
+        if (item.claimants) acc.covered += 1;
         return acc;
       },
-      { items: 0, units: 0, claimed: 0 }
+      { items: 0, covered: 0, claimants: 0 }
     );
   }
 
   function demoBuffet() {
     return [
-      buffetItem("b1", "Peru de Natal", 1, [{ id: "c1", name: "Ana Souza", quantity: 1 }], {
+      buffetItem("b1", "Peru de Natal", [{ id: "c1", name: "Ana Souza" }], {
         description: "Assado de 4 kg, já temperado.",
         image_url: "/buffet/peru.jpg",
         category: "principais"
       }),
-      buffetItem("b2", "Refrigerante 2L", 4, [
-        { id: "c2", name: "Bruno Lima", quantity: 2 },
-        { id: "c3", name: "Carla Dias", quantity: 1 }
+      buffetItem("b2", "Refrigerante 2L", [
+        { id: "c2", name: "Bruno Lima" },
+        { id: "c3", name: "Carla Dias" }
       ], { description: "Guaraná, Coca e afins.", image_url: "/buffet/bebidas.jpg", category: "bebidas" }),
-      buffetItem("b3", "Salada de frutas", 2, [], {
+      buffetItem("b3", "Salada de frutas", [], {
         description: "Com mamão, banana e uva.",
         image_url: "/buffet/frutas.jpg",
         category: "sobremesas"
       }),
-      buffetItem("b4", "Guardanapos", 1, [{ id: "c4", name: "Diego Alves", quantity: 1 }], {
+      buffetItem("b4", "Guardanapos", [{ id: "c4", name: "Diego Alves" }], {
         image_url: "/buffet/descartaveis.jpg",
         category: "outros"
       }),
-      buffetItem("b5", "Arroz branco", 2, [], {
+      buffetItem("b5", "Arroz branco", [], {
         description: "Serve umas 10 pessoas.",
         image_url: "/buffet/arroz.jpg",
         category: "acompanhamentos"
       }),
-      buffetItem("b6", "Salpicão", 1, [], {
+      buffetItem("b6", "Salpicão", [], {
         description: "Com frango, milho e passas.",
         image_url: "/buffet/salpicao.jpg",
         category: "acompanhamentos"
       }),
-      buffetItem("b7", "Salada de maionese", 1, [], {
+      buffetItem("b7", "Salada de maionese", [], {
         description: "Batata, cenoura e ovos.",
         image_url: "/buffet/maionese.jpg",
         category: "acompanhamentos"
       }),
-      buffetItem("b8", "Farofa", 1, [], {
+      buffetItem("b8", "Farofa", [], {
         description: "Com bacon e cebola.",
         image_url: "/buffet/farofa.jpg",
         category: "acompanhamentos"
       }),
-      buffetItem("b9", "Mousse de maracujá", 1, [], {
+      buffetItem("b9", "Mousse de maracujá", [], {
         description: "Bem gelada, com sementes.",
         image_url: "/buffet/mousse-maracuja.jpg",
         category: "sobremesas"
@@ -151,14 +152,12 @@
   function worstBuffet() {
     const longClaim = {
       id: "c9",
-      name: "Maria Aparecida dos Santos Oliveira de Albuquerque Nascimento e Silva Pereira da Costa",
-      quantity: 97
+      name: "Maria Aparecida dos Santos Oliveira de Albuquerque Nascimento e Silva Pereira da Costa"
     };
     return [
       buffetItem(
         "b1",
         "Peru de Natal recheado com farofa de castanhas e frutas secas — receita da vó da organizadora",
-        99,
         [longClaim],
         {
           description:
@@ -167,18 +166,18 @@
           category: "principais"
         }
       ),
-      buffetItem("b2", "Refrigerante", 3, [], { description: "Qualquer sabor.", image_url: "/buffet/bebidas.jpg", category: "bebidas" }),
-      buffetItem("b3", "Gelo", 1, [{ id: "c10", name: "🦊 Fox", quantity: 1 }], { image_url: "/buffet/gelo.jpg", category: "outros" }),
-      buffetItem("b4", "Copo descartável", 10, [
-        { id: "c11", name: "Đặng Thị Ngọc Hân", quantity: 4 },
-        { id: "c12", name: "J", quantity: 6 }
+      buffetItem("b2", "Refrigerante", [], { description: "Qualquer sabor.", image_url: "/buffet/bebidas.jpg", category: "bebidas" }),
+      buffetItem("b3", "Gelo", [{ id: "c10", name: "🦊 Fox" }], { image_url: "/buffet/gelo.jpg", category: "outros" }),
+      buffetItem("b4", "Copo descartável", [
+        { id: "c11", name: "Đặng Thị Ngọc Hân" },
+        { id: "c12", name: "J" }
       ], { image_url: "/buffet/descartaveis.jpg", category: "outros" }),
-      buffetItem("b5", "Arroz com feijão", 4, [], {
+      buffetItem("b5", "Arroz com feijão", [], {
         description: "Panela grande, por favor.",
         image_url: "/buffet/arroz.jpg",
         category: "acompanhamentos"
       }),
-      buffetItem("b6", "Pudim de leite", 2, [{ id: "c13", name: "Ana Souza", quantity: 1 }], {
+      buffetItem("b6", "Pudim de leite", [{ id: "c13", name: "Ana Souza" }], {
         image_url: "/buffet/doces.jpg",
         category: "sobremesas"
       })
@@ -221,7 +220,7 @@
       buffet = worstBuffet();
     } else if (state === "one") {
       participants = [{ id: "p0", name: "Jo", paid: false, note: "", position: 0 }];
-      buffet = [buffetItem("b1", "Gelo", 1, [], { description: "Um saco de 5 kg.", image_url: "/buffet/gelo.jpg", category: "outros" })];
+      buffet = [buffetItem("b1", "Gelo", [], { description: "Um saco de 5 kg.", image_url: "/buffet/gelo.jpg", category: "outros" })];
     } else if (state === "many") {
       const pool = [
         "Maria Silva", "João Pereira", "Ana Beatriz Souza", "Carlos Eduardo Lima",
@@ -245,8 +244,7 @@
         return buffetItem(
           `b${i}`,
           `Item do buffet ${i + 1} — ${pool[i % pool.length]}`,
-          4,
-          i % 3 === 0 ? [{ id: `c${i}`, name: pool[(i + 2) % pool.length], quantity: 1 }] : [],
+          i % 3 === 0 ? [{ id: `c${i}`, name: pool[(i + 2) % pool.length] }] : [],
           {
             description: "Descrição curta do item para testar o card.",
             image_url: images[i % images.length],
@@ -434,12 +432,11 @@
       } else if (method === "POST" && /\/buffet\/[^/]+\/claim$/.test(path)) {
         const itemId = path.split("/").slice(-2)[0];
         const item = (poster.buffet || []).find((entry) => entry.id === itemId);
-        if (item && item.remaining > 0) {
-          const quantity = Math.min(item.remaining, Math.max(1, Math.round(Number(body.quantity) || 1)));
-          claim = { id: `c${Date.now()}`, name: body.name || "Convidado", quantity, token: "dev-token" };
-          item.claims.push(claim);
-          item.claimed += quantity;
-          item.remaining = Math.max(0, item.quantity - item.claimed);
+        if (item) {
+          const name = body.name || "Convidado";
+          claim = { id: `c${Date.now()}`, participant_id: body.participantId || null, name, token: "dev-token" };
+          item.claims.push({ id: claim.id, participant_id: claim.participant_id, name });
+          item.claimants = item.claims.length;
           poster.buffet_summary = summarizeBuffet(poster.buffet);
         }
       } else if (method === "DELETE" && /\/buffet\/claims\/[^/]+$/.test(path)) {
@@ -447,9 +444,8 @@
         for (const item of poster.buffet || []) {
           const index = item.claims.findIndex((entry) => entry.id === claimId);
           if (index < 0) continue;
-          item.claimed -= item.claims[index].quantity;
           item.claims.splice(index, 1);
-          item.remaining = Math.max(0, item.quantity - item.claimed);
+          item.claimants = item.claims.length;
           poster.buffet_summary = summarizeBuffet(poster.buffet);
           break;
         }
@@ -491,9 +487,8 @@
       for (const item of poster.buffet || []) {
         const index = item.claims.findIndex((entry) => entry.id === claimId);
         if (index < 0) continue;
-        item.claimed -= item.claims[index].quantity;
         item.claims.splice(index, 1);
-        item.remaining = Math.max(0, item.quantity - item.claimed);
+        item.claimants = item.claims.length;
         break;
       }
       poster.buffet_summary = summarizeBuffet(poster.buffet);
@@ -513,10 +508,6 @@
         const item = poster.buffet[index];
         if (body.name !== undefined) item.name = body.name;
         if (body.description !== undefined) item.description = body.description;
-        if (body.quantity !== undefined) {
-          item.quantity = Math.max(item.claimed, Math.round(Number(body.quantity) || 1));
-          item.remaining = Math.max(0, item.quantity - item.claimed);
-        }
         if (body.image !== undefined) {
           item.has_image = Boolean(body.image);
           item.image_url = body.image || "";
@@ -531,7 +522,7 @@
       if (method === "POST") {
         let body = {};
         try { body = JSON.parse(init.body || "{}"); } catch { /* ignora */ }
-        const item = buffetItem(`b${Date.now()}`, body.name || "Novo item", Math.max(1, Math.round(Number(body.quantity) || 1)), [], {
+        const item = buffetItem(`b${Date.now()}`, body.name || "Novo item", [], {
           description: body.description || "",
           image_url: body.image || "",
           category: body.category || ""

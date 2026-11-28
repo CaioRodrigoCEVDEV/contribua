@@ -6,19 +6,19 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 process.env.DATABASE_URL ||= "postgres://postgres:postgres@127.0.0.1:5432/contribua_test";
-const { toQuantity, buildBuffet, buffetSummary, normalizeCategory, correctLegacyAutoImage } = await import("../src/buffet.js");
+const { buildBuffet, buffetSummary, normalizeCategory, correctLegacyAutoImage } = await import("../src/buffet.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 
 const items = [
-  { id: "b1", name: "Peru", description: "Assado", quantity: 2, image: "/buffet/peru.jpg", category: "principais" },
-  { id: "b2", name: "Gelo", description: "", quantity: 1, image: "", category: "outros" }
+  { id: "b1", name: "Peru", description: "Assado", image: "/buffet/peru.jpg", category: "principais" },
+  { id: "b2", name: "Gelo", description: "", image: "", category: "outros" }
 ];
 
 const claims = [
-  { id: "c1", item_id: "b1", participant_id: "p1", name: "Ana", quantity: 1 },
-  { id: "c2", item_id: "b1", name: "Bruno", quantity: 1 }
+  { id: "c1", item_id: "b1", participant_id: "p1", name: "Ana" },
+  { id: "c2", item_id: "b1", name: "Bruno" }
 ];
 
 test("valida a categoria do item", () => {
@@ -28,16 +28,7 @@ test("valida a categoria do item", () => {
   assert.equal(normalizeCategory(""), "");
 });
 
-test("normaliza a quantidade do item entre 1 e 99", () => {
-  assert.equal(toQuantity(undefined), 1);
-  assert.equal(toQuantity("4"), 4);
-  assert.equal(toQuantity(3.6), 4);
-  assert.equal(toQuantity(0), 1);
-  assert.equal(toQuantity(500), 99);
-  assert.equal(toQuantity("abc", 7), 7);
-});
-
-test("monta o buffet com reservas, restante e URL da imagem", () => {
+test("monta o buffet com reservas e URL da imagem", () => {
   const buffet = buildBuffet(items, claims, "festa");
   assert.equal(buffet.length, 2);
 
@@ -45,37 +36,33 @@ test("monta o buffet com reservas, restante e URL da imagem", () => {
     id: "b1",
     name: "Peru",
     description: "Assado",
-    quantity: 2,
     category: "principais",
     has_image: true,
     image_url: "/buffet/peru.jpg",
     claims: [
-      { id: "c1", participant_id: "p1", name: "Ana", quantity: 1 },
-      { id: "c2", participant_id: null, name: "Bruno", quantity: 1 }
+      { id: "c1", participant_id: "p1", name: "Ana" },
+      { id: "c2", participant_id: null, name: "Bruno" }
     ],
-    claimed: 2,
-    remaining: 0
+    claimants: 2
   });
 
   assert.equal(buffet[1].image_url, "");
-  assert.equal(buffet[1].claimed, 0);
-  assert.equal(buffet[1].remaining, 1);
+  assert.equal(buffet[1].claimants, 0);
 });
 
-test("aceita várias pessoas no mesmo item mesmo com quantidade 1", () => {
+test("aceita várias pessoas no mesmo item", () => {
   const crowded = buildBuffet(
-    [{ id: "b1", name: "Bolo", description: "", quantity: 1, image: "", category: "sobremesas" }],
+    [{ id: "b1", name: "Bolo", description: "", image: "", category: "sobremesas" }],
     [
-      { id: "c1", item_id: "b1", participant_id: "p1", name: "Ana", quantity: 1 },
-      { id: "c2", item_id: "b1", participant_id: "p2", name: "Bruno", quantity: 1 },
-      { id: "c3", item_id: "b1", participant_id: "p3", name: "Carla", quantity: 1 }
+      { id: "c1", item_id: "b1", participant_id: "p1", name: "Ana" },
+      { id: "c2", item_id: "b1", participant_id: "p2", name: "Bruno" },
+      { id: "c3", item_id: "b1", participant_id: "p3", name: "Carla" }
     ],
     "festa"
   );
 
   assert.equal(crowded[0].claims.length, 3);
-  assert.equal(crowded[0].claimed, 3);
-  assert.equal(crowded[0].remaining, 0);
+  assert.equal(crowded[0].claimants, 3);
   assert.deepEqual(
     crowded[0].claims.map((claim) => claim.participant_id),
     ["p1", "p2", "p3"]
@@ -84,7 +71,7 @@ test("aceita várias pessoas no mesmo item mesmo com quantidade 1", () => {
 
 test("usa a rota pública para fotos enviadas pelo organizador", () => {
   const uploaded = buildBuffet(
-    [{ id: "b3", name: "Bolo", description: "", quantity: 1, image: "data:image/png;base64,abc", category: "sobremesas" }],
+    [{ id: "b3", name: "Bolo", description: "", image: "data:image/png;base64,abc", category: "sobremesas" }],
     [],
     "festa"
   );
@@ -179,7 +166,7 @@ test("corrige fotos automáticas antigas para o item certo", () => {
 
 test("buildBuffet já devolve a foto corrigida de itens antigos", () => {
   const fixed = buildBuffet(
-    [{ id: "b9", name: "Salpicão", description: "", quantity: 1, image: "/buffet/salada.jpg", category: "acompanhamentos" }],
+    [{ id: "b9", name: "Salpicão", description: "", image: "/buffet/salada.jpg", category: "acompanhamentos" }],
     [],
     "festa"
   );
@@ -191,9 +178,9 @@ test("nunca expõe o token da reserva na listagem pública", () => {
   assert.equal(JSON.stringify(buffet).includes("token"), false);
 });
 
-test("resume unidades e reservas do buffet", () => {
+test("resume itens e pessoas do buffet", () => {
   const buffet = buildBuffet(items, claims, "festa");
-  assert.deepEqual(buffetSummary(buffet), { items: 2, units: 3, claimed: 2 });
+  assert.deepEqual(buffetSummary(buffet), { items: 2, covered: 1, claimants: 2 });
 });
 
 test("schema guarda itens e reservas com token de cancelamento", async () => {
@@ -206,6 +193,7 @@ test("schema guarda itens e reservas com token de cancelamento", async () => {
   assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS buffet_claims_participant_item_idx/);
   assert.match(sql, /ALTER TABLE buffet_items ADD COLUMN IF NOT EXISTS category/);
   assert.match(sql, /ON DELETE CASCADE/);
+  assert.doesNotMatch(sql, /quantity\s+integer NOT NULL DEFAULT 1/);
 
   const tables = await readFile(join(root, "src", "routes", "tables.js"), "utf8");
   assert.match(tables, /BUFFET_IMAGE_RE/);
@@ -216,12 +204,12 @@ test("schema guarda itens e reservas com token de cancelamento", async () => {
   assert.match(migrate, /UPDATE buffet_items SET image/);
 });
 
-test("editor oferece seção de buffet com quantidade, foto e reservas", async () => {
+test("editor oferece seção de buffet com foto e reservas", async () => {
   const html = await readFile(join(root, "public", "dashboard.html"), "utf8");
   assert.match(html, /id="block-buffet"/);
   assert.match(html, /id="buffet-list"/);
   assert.match(html, /id="buffet-name"/);
-  assert.match(html, /id="buffet-quantity"/);
+  assert.doesNotMatch(html, /id="buffet-quantity"/);
   assert.match(html, /id="buffet-description"/);
   assert.match(html, /id="buffet-category"/);
   assert.match(html, /id="buffet-image-input"/);
@@ -234,7 +222,8 @@ test("editor oferece seção de buffet com quantidade, foto e reservas", async (
   assert.match(js, /function applyBuffetAutoImage/);
   assert.match(js, /BuffetImages\.suggest/);
   assert.match(js, /BuffetImages\.suggestCategory/);
-  assert.match(js, /body = \{ name, description, quantity, category \}/);
+  assert.match(js, /body = \{ name, description, category \}/);
+  assert.doesNotMatch(js, /buffetQuantity/);
   assert.match(js, /\/api\/tables\/\$\{current\.id\}\/buffet/);
   assert.match(js, /data-role="del-claim"/);
   assert.match(js, /blockBuffet\.hidden = true/);
@@ -243,6 +232,7 @@ test("editor oferece seção de buffet com quantidade, foto e reservas", async (
   const css = await readFile(join(root, "public", "platform.css"), "utf8");
   assert.match(css, /\.buffet-admin-item\s*\{/);
   assert.match(css, /\.buffet-form\s*\{/);
+  assert.doesNotMatch(css, /\.buffet-admin-progress/);
 });
 
 test("título do evento fica acima do buffet e pagamentos no final", async () => {
@@ -275,25 +265,43 @@ test("título do evento fica acima do buffet e pagamentos no final", async () =>
   assert.match(css, /\.buffet-open\s*\{/);
 });
 
-test("página dedicada do buffet agrupa e reserva os itens", async () => {
+test("página dedicada do buffet agrupa, filtra e reserva os itens", async () => {
   const html = await readFile(join(root, "public", "buffet-page.html"), "utf8");
   assert.match(html, /id="buffet-groups"/);
   assert.match(html, /id="buffet-index"/);
+  assert.match(html, /id="buffet-filters"/);
+  assert.match(html, /id="buffet-print"/);
+  assert.match(html, /id="buffet-share-modal"/);
   assert.match(html, /id="buffet-progress"/);
+  assert.match(html, /src="\/vendor\/html2canvas\.min\.js"/);
   assert.match(html, /src="\/buffet-page.js"/);
 
   const js = await readFile(join(root, "public", "buffet-page.js"), "utf8");
   assert.match(js, /function groupSection/);
+  assert.match(js, /function renderFilters/);
+  assert.match(js, /function filteredItems/);
+  assert.match(js, /data-filter="\$\{filter\.id\}"/);
+  assert.match(js, /Faltando/);
+  assert.match(js, /Com alguém/);
+  assert.match(js, /function listText/);
+  assert.match(js, /function buildPrintNode/);
+  assert.match(js, /html2canvas/);
   assert.match(js, /categoryOf/);
   assert.match(js, /\/buffet\/\$\{item\.id\}\/claim/);
   assert.match(js, /\/buffet\/claims\/\$\{claimId\}/);
   assert.match(js, /body: \{ token: stored\.token \}/);
   assert.match(js, /is-mine/);
   assert.match(js, /grupo-\$\{group\.id\}/);
+  assert.doesNotMatch(js, /item\.quantity/);
+  assert.doesNotMatch(js, /item\.remaining/);
 
   const css = await readFile(join(root, "public", "buffet-page.css"), "utf8");
   assert.match(css, /\.buffet-group\s*\{/);
   assert.match(css, /\.buffet-progress-card\s*\{/);
+  assert.match(css, /\.buffet-filters\s*\{/);
+  assert.match(css, /\.buffet-filter\s*\{/);
+  assert.match(css, /\.buffet-print\s*\{/);
+  assert.doesNotMatch(css, /\.buffet-bar/);
 
   const server = await readFile(join(root, "src", "server.js"), "utf8");
   assert.match(server, /app\.get\("\/t\/:slug\/buffet"/);
@@ -306,17 +314,21 @@ test("página pública permite escolher participantes e várias pessoas por item
   assert.match(js, /participantId/);
   assert.match(js, /Reservar também/);
   assert.doesNotMatch(js, /Já reservado/);
-  assert.doesNotMatch(js, /item\.remaining > 0/);
-  assert.doesNotMatch(js, /max="\$\{item\.remaining\}"/);
-  assert.match(js, /body: \{ participantId: participantId \|\| undefined, name, quantity \}/);
+  assert.match(js, /body: \{ participantId: participantId \|\| undefined, name \}/);
 
   const route = await readFile(join(root, "src", "routes", "public.js"), "utf8");
   assert.match(route, /participantId/);
-  assert.match(route, /INSERT INTO buffet_claims \(item_id, participant_id, name, quantity, token\)/);
+  assert.match(route, /INSERT INTO buffet_claims \(item_id, participant_id, name, token\)/);
+  assert.doesNotMatch(route, /quantity/);
   assert.doesNotMatch(route, /Este item já foi todo reservado/);
   assert.doesNotMatch(route, /Restam apenas/);
+
+  const tables = await readFile(join(root, "src", "routes", "tables.js"), "utf8");
+  assert.doesNotMatch(tables, /toQuantity/);
+  assert.doesNotMatch(tables, /quantity/);
 
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
   assert.match(css, /\.buffet-claim-field\s*\{/);
   assert.match(css, /\.buffet-claim-form select/);
+  assert.doesNotMatch(css, /\.buffet-claim-qty/);
 });

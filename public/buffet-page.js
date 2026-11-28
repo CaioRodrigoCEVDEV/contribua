@@ -5,21 +5,34 @@
   const slug = decodeURIComponent(parts[1] || "");
   const contributionUrl = `/t/${encodeURIComponent(slug)}`;
   const buffetKey = `contribua-buffet:${slug}`;
+  const filterKey = `contribua-buffet-filter:${slug}`;
 
   const groupsEl = document.getElementById("buffet-groups");
   const indexEl = document.getElementById("buffet-index");
+  const filtersEl = document.getElementById("buffet-filters");
   const progressEl = document.getElementById("buffet-progress");
   const titleEl = document.getElementById("buffet-title");
   const subtitleEl = document.getElementById("buffet-subtitle");
   const backLink = document.getElementById("buffet-back");
   const contributionLink = document.getElementById("buffet-contribution-link");
+  const printButton = document.getElementById("buffet-print");
+  const shareModal = document.getElementById("buffet-share-modal");
 
   backLink.href = contributionUrl;
   contributionLink.href = contributionUrl;
 
+  const FILTERS = [
+    { id: "all", label: "Todos" },
+    { id: "missing", label: "Faltando" },
+    { id: "claimed", label: "Com alguém" }
+  ];
+
   let table = null;
   let openForm = "";
   let busy = false;
+  let activeFilter = readFilter();
+  let shareBusy = false;
+  let shareOrigin = null;
 
   function readMemory() {
     try {
@@ -45,6 +58,23 @@
     }
   }
 
+  function readFilter() {
+    try {
+      const value = sessionStorage.getItem(filterKey);
+      return FILTERS.some((filter) => filter.id === value) ? value : "all";
+    } catch {
+      return "all";
+    }
+  }
+
+  function writeFilter(value) {
+    try {
+      sessionStorage.setItem(filterKey, value);
+    } catch {
+      /* sem sessionStorage: o filtro vale só enquanto a página está aberta */
+    }
+  }
+
   function buffetGroups() {
     return window.BuffetImages
       ? window.BuffetImages.groups
@@ -57,14 +87,37 @@
     return window.BuffetImages.groupFor(category).id;
   }
 
+  function tableItems() {
+    return table && Array.isArray(table.buffet) ? table.buffet : [];
+  }
+
+  function claimsOf(item) {
+    return Array.isArray(item.claims) ? item.claims : [];
+  }
+
+  function hasContributor(item) {
+    return claimsOf(item).length > 0;
+  }
+
+  function filteredItems(items) {
+    if (activeFilter === "missing") return items.filter((item) => !hasContributor(item));
+    if (activeFilter === "claimed") return items.filter(hasContributor);
+    return items;
+  }
+
+  function groupedItems(items) {
+    return buffetGroups()
+      .map((group) => ({ group, items: items.filter((item) => categoryOf(item) === group.id) }))
+      .filter((entry) => entry.items.length);
+  }
+
   function registeredParticipants() {
     return table && Array.isArray(table.participants) ? table.participants : [];
   }
 
   function participantIsLinked(item, participant) {
-    const claims = Array.isArray(item.claims) ? item.claims : [];
     const name = String(participant.name || "").trim().toLowerCase();
-    return claims.some((claim) => {
+    return claimsOf(item).some((claim) => {
       if (claim.participant_id) return claim.participant_id === participant.id;
       return name && String(claim.name || "").trim().toLowerCase() === name;
     });
@@ -97,11 +150,6 @@
             </select>
           </label>` : ""}
         <input name="name" type="text" maxlength="80" placeholder="Seu nome" autocomplete="name" value="${remembered ? "" : App.escape(memory.name)}" aria-label="Seu nome"${usePicker ? " hidden" : ""}>
-        ${item.quantity > 1 ? `
-          <div class="buffet-claim-qty">
-            <span>Quantas unidades?</span>
-            <input name="quantity" type="number" min="1" max="99" step="1" value="1" inputmode="numeric" aria-label="Quantidade de unidades">
-          </div>` : ""}
         <div class="buffet-claim-form-actions">
           <button type="button" class="buffet-secondary" data-action="close">Cancelar</button>
           <button type="submit" class="buffet-primary" ${busy ? "disabled" : ""}>Confirmar</button>
@@ -112,8 +160,7 @@
   function action(item) {
     if (!table.allow_public_edit) return "";
     if (openForm === item.id) return claimForm(item);
-    const claims = Array.isArray(item.claims) ? item.claims : [];
-    return `<button class="buffet-claim-button" type="button" data-action="open">${claims.length ? "Reservar também" : "Vou levar"}</button>`;
+    return `<button class="buffet-claim-button" type="button" data-action="open">${hasContributor(item) ? "Reservar também" : "Vou levar"}</button>`;
   }
 
   function card(item, mineIds) {
@@ -121,8 +168,7 @@
     el.className = "buffet-card";
     el.dataset.item = item.id;
 
-    const pct = item.quantity > 0 ? Math.min(100, Math.round((item.claimed / item.quantity) * 100)) : 0;
-    const claims = Array.isArray(item.claims) ? item.claims : [];
+    const claims = claimsOf(item);
     const media = item.image_url
       ? `<img src="${App.escape(item.image_url)}" alt="" loading="lazy">`
       : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>`;
@@ -131,22 +177,21 @@
       ? `<ul class="buffet-claims">${claims.map((claim) => {
           const isMine = mineIds.has(claim.id);
           return `<li class="${isMine ? "is-mine" : ""}">
-            <span>${App.escape(claim.name)}</span>${claim.quantity > 1 ? `<b>×${claim.quantity}</b>` : ""}
+            <span>${App.escape(claim.name)}</span>
             ${isMine && table.allow_public_edit ? `<button type="button" data-action="remove-claim" data-claim="${claim.id}"
               aria-label="Cancelar reserva de ${App.escape(claim.name)}" title="Cancelar reserva">×</button>` : ""}
           </li>`;
         }).join("")}</ul>`
-      : `<span class="buffet-note">Ninguém reservou ainda.</span>`;
+      : `<span class="buffet-note">Ainda está sem contribuinte.</span>`;
 
     el.innerHTML = `
       <div class="buffet-media">${media}</div>
       <div class="buffet-body">
         <div class="buffet-title-row">
           <h3>${App.escape(item.name)}</h3>
-          <span class="buffet-badge${item.remaining === 0 ? " is-full" : ""}">${item.claimed} de ${item.quantity}</span>
+          <span class="buffet-badge${claims.length ? " is-full" : ""}">${claims.length ? `${claims.length} ${claims.length === 1 ? "pessoa" : "pessoas"}` : "Faltando"}</span>
         </div>
         ${item.description ? `<p class="buffet-desc">${App.escape(item.description)}</p>` : ""}
-        <div class="buffet-bar" role="progressbar" aria-label="${App.escape(item.name)} reservado" aria-valuemin="0" aria-valuemax="${item.quantity}" aria-valuenow="${item.claimed}"><span style="width:${pct}%"></span></div>
         ${claimsHtml}
         ${action(item)}
       </div>`;
@@ -168,21 +213,50 @@
     return section;
   }
 
-  function render() {
-    const items = Array.isArray(table.buffet) ? table.buffet : [];
-    const units = items.reduce((sum, item) => sum + item.quantity, 0);
-    const claimed = items.reduce((sum, item) => sum + item.claimed, 0);
-    progressEl.textContent = `${claimed} de ${units}`;
+  function renderFilters(items) {
+    if (!filtersEl) return;
+    const counts = {
+      all: items.length,
+      missing: items.filter((item) => !hasContributor(item)).length,
+      claimed: items.filter(hasContributor).length
+    };
+    filtersEl.innerHTML = FILTERS
+      .map((filter) => `
+        <button type="button" class="buffet-filter${activeFilter === filter.id ? " is-active" : ""}"
+          data-filter="${filter.id}" aria-pressed="${activeFilter === filter.id}">
+          ${App.escape(filter.label)} <b>${counts[filter.id]}</b>
+        </button>`)
+      .join("");
+    filtersEl.hidden = !items.length;
+  }
 
+  function setFilter(value) {
+    if (!FILTERS.some((filter) => filter.id === value)) return;
+    activeFilter = value;
+    writeFilter(value);
+    if (openForm && !filteredItems(tableItems()).some((item) => item.id === openForm)) {
+      openForm = "";
+    }
+    render();
+  }
+
+  function render() {
+    const items = tableItems();
+    renderFilters(items);
+    if (printButton) printButton.hidden = !items.length;
+
+    const covered = items.filter(hasContributor).length;
+    progressEl.textContent = `${covered} de ${items.length}`;
+
+    const visible = filteredItems(items);
     const mineIds = new Set(readMemory().claims.map((claim) => claim.id));
-    const groups = buffetGroups();
     const counts = new Map();
-    items.forEach((item) => {
+    visible.forEach((item) => {
       const id = categoryOf(item);
       counts.set(id, (counts.get(id) || 0) + 1);
     });
 
-    indexEl.innerHTML = groups
+    indexEl.innerHTML = buffetGroups()
       .filter((group) => counts.get(group.id))
       .map((group) => {
         const count = counts.get(group.id);
@@ -209,8 +283,20 @@
       return;
     }
 
-    groups.forEach((group) => {
-      const groupItems = items.filter((item) => categoryOf(item) === group.id);
+    if (!visible.length) {
+      const message = activeFilter === "missing"
+        ? "Todos os itens já têm alguém para levar. 🎉"
+        : "Nenhum item tem contribuinte ainda.";
+      groupsEl.innerHTML = `
+        <div class="buffet-empty">
+          <p>${message}</p>
+          <button type="button" class="buffet-clear-filter" data-action="clear-filter">Ver todos os itens</button>
+        </div>`;
+      return;
+    }
+
+    buffetGroups().forEach((group) => {
+      const groupItems = visible.filter((item) => categoryOf(item) === group.id);
       if (groupItems.length) groupsEl.appendChild(groupSection(group, groupItems, mineIds));
     });
 
@@ -222,11 +308,23 @@
     }
   }
 
+  filtersEl.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-filter]");
+    if (!button) return;
+    setFilter(button.dataset.filter);
+  });
+
   groupsEl.addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
+
+    if (button.dataset.action === "clear-filter") {
+      setFilter("all");
+      return;
+    }
+
     const cardEl = button.closest(".buffet-card");
-    const item = cardEl ? (table.buffet || []).find((entry) => entry.id === cardEl.dataset.item) : null;
+    const item = cardEl ? tableItems().find((entry) => entry.id === cardEl.dataset.item) : null;
     if (!item) return;
 
     if (button.dataset.action === "open") {
@@ -243,7 +341,7 @@
 
     if (button.dataset.action === "remove-claim") {
       const claimId = button.dataset.claim;
-      const claim = (item.claims || []).find((entry) => entry.id === claimId);
+      const claim = claimsOf(item).find((entry) => entry.id === claimId);
       if (!claim) return;
       const ok = await App.confirm("A reserva será removida e outra pessoa poderá levar este item.", {
         title: "Cancelar reserva?",
@@ -291,7 +389,7 @@
     event.preventDefault();
     if (busy) return;
 
-    const item = (table.buffet || []).find((entry) => entry.id === form.dataset.item);
+    const item = tableItems().find((entry) => entry.id === form.dataset.item);
     if (!item) return;
 
     const participantSelect = form.querySelector('select[name="participant"]');
@@ -319,10 +417,6 @@
         return;
       }
     }
-    const quantityInput = form.querySelector('input[name="quantity"]');
-    const quantity = quantityInput
-      ? Math.min(99, Math.max(1, Math.round(Number(quantityInput.value) || 1)))
-      : 1;
 
     const submit = form.querySelector('button[type="submit"]');
     busy = true;
@@ -331,7 +425,7 @@
     try {
       const { claim, table: updated } = await App.api(`/api/public/${slug}/buffet/${item.id}/claim`, {
         method: "POST",
-        body: { participantId: participantId || undefined, name, quantity }
+        body: { participantId: participantId || undefined, name }
       });
       const memory = readMemory();
       writeMemory({
@@ -350,6 +444,188 @@
     } finally {
       busy = false;
     }
+  });
+
+  /* ---------- Lista para imprimir / compartilhar ---------- */
+
+  function listText() {
+    const items = tableItems();
+    const lines = [`🍽️ ${table.title || "Buffet"}`];
+    if (table.subtitle) lines.push(table.subtitle);
+    lines.push("");
+
+    groupedItems(items).forEach(({ group, items: groupItems }) => {
+      lines.push(`${group.icon} ${group.label}`);
+      groupItems.forEach((item) => {
+        const names = claimsOf(item).map((claim) => claim.name);
+        lines.push(`• ${item.name} — ${names.length ? names.join(", ") : "ainda sem contribuinte"}`);
+      });
+      lines.push("");
+    });
+
+    const missing = items.filter((item) => !hasContributor(item)).length;
+    lines.push(missing
+      ? `Faltando: ${missing} ${missing === 1 ? "item" : "itens"} sem contribuinte.`
+      : "Todos os itens já têm alguém para levar.");
+    lines.push(`Gerado em ${new Date().toLocaleDateString("pt-BR")} · Contribua`);
+    return lines.join("\n");
+  }
+
+  function buildPrintNode() {
+    const items = tableItems();
+    const node = document.createElement("div");
+    node.className = "buffet-print";
+    node.innerHTML = `
+      <header class="buffet-print-head">
+        <span class="buffet-print-eyebrow">Lista do buffet</span>
+        <h1>${App.escape(table.title || "Buffet")}</h1>
+        ${table.subtitle ? `<p>${App.escape(table.subtitle)}</p>` : ""}
+      </header>
+      <div class="buffet-print-groups">
+        ${groupedItems(items).map(({ group, items: groupItems }) => `
+          <section class="buffet-print-group">
+            <h2><span aria-hidden="true">${group.icon}</span> ${App.escape(group.label)}</h2>
+            <ul>
+              ${groupItems.map((item) => {
+                const names = claimsOf(item).map((claim) => claim.name);
+                return `<li class="buffet-print-item${names.length ? "" : " is-missing"}">
+                  <strong>${App.escape(item.name)}</strong>
+                  <span>${names.length ? App.escape(names.join(", ")) : "Sem contribuinte"}</span>
+                </li>`;
+              }).join("")}
+            </ul>
+          </section>`).join("")}
+      </div>
+      <footer class="buffet-print-foot">
+        <span>${items.filter(hasContributor).length} de ${items.length} ${items.length === 1 ? "item" : "itens"} com alguém</span>
+        <span>Gerado em ${App.escape(new Date().toLocaleDateString("pt-BR"))} · Contribua</span>
+      </footer>`;
+    document.body.appendChild(node);
+    return node;
+  }
+
+  function downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function generateImage() {
+    if (typeof window.html2canvas !== "function") {
+      App.toast("Não foi possível gerar a imagem.");
+      return;
+    }
+    const node = buildPrintNode();
+    try {
+      const canvas = await window.html2canvas(node, {
+        backgroundColor: "#ffffff",
+        scale: 2,
+        useCORS: true,
+        logging: false
+      });
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("sem imagem");
+      const file = new File([blob], `buffet-${slug}.png`, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: `Buffet — ${table.title || ""}`, text: listText() });
+          return;
+        } catch (error) {
+          if (error && error.name === "AbortError") return;
+        }
+      }
+      downloadBlob(blob, `buffet-${slug}.png`);
+      App.toast("Imagem gerada!");
+    } catch {
+      App.toast("Não foi possível gerar a imagem.");
+    } finally {
+      node.remove();
+    }
+  }
+
+  async function copyList() {
+    const text = listText();
+    try {
+      await navigator.clipboard.writeText(text);
+      App.toast("Lista copiada!");
+      return;
+    } catch {
+      /* fallback para navegadores sem clipboard */
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      /* sem suporte a execCommand */
+    }
+    area.remove();
+    App.toast(copied ? "Lista copiada!" : "Não foi possível copiar.");
+  }
+
+  function openShare() {
+    if (!shareModal) return;
+    shareOrigin = document.activeElement;
+    shareModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    const primary = shareModal.querySelector('[data-share="image"]');
+    if (primary) primary.focus();
+  }
+
+  function closeShare() {
+    if (!shareModal || shareModal.hidden) return;
+    shareModal.hidden = true;
+    document.body.style.overflow = "";
+    if (shareOrigin && shareOrigin.focus) shareOrigin.focus();
+    shareOrigin = null;
+  }
+
+  printButton.addEventListener("click", openShare);
+
+  shareModal.addEventListener("click", async (event) => {
+    if (event.target === shareModal) {
+      closeShare();
+      return;
+    }
+    const button = event.target.closest("button[data-share]");
+    if (!button) return;
+    const action = button.dataset.share;
+    if (action === "close") {
+      closeShare();
+      return;
+    }
+    if (shareBusy) return;
+
+    shareBusy = true;
+    const actions = shareModal.querySelectorAll("button[data-share]");
+    actions.forEach((entry) => { entry.disabled = true; });
+    try {
+      if (action === "copy") {
+        await copyList();
+        closeShare();
+      } else if (action === "image") {
+        await generateImage();
+        closeShare();
+      }
+    } finally {
+      shareBusy = false;
+      actions.forEach((entry) => { entry.disabled = false; });
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && shareModal && !shareModal.hidden) closeShare();
   });
 
   async function init() {
@@ -381,6 +657,8 @@
           <a href="/">Voltar para o início</a>
         </div>`;
       indexEl.hidden = true;
+      if (filtersEl) filtersEl.hidden = true;
+      if (printButton) printButton.hidden = true;
     }
   }
 

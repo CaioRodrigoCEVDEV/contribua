@@ -219,21 +219,15 @@
               <h3 class="section-title">Buffet</h3>
               <span class="section-meta" id="buffet-meta">Nenhum item</span>
             </div>
-            <p class="section-hint">Cadastre o que cada pessoa pode levar. No link público, o convidado reserva o item e escreve o próprio nome.</p>
+            <p class="section-hint">Cadastre o que cada pessoa pode levar. No link público, o convidado escolhe seu nome; várias pessoas podem se vincular ao mesmo item.</p>
 
             <div class="buffet-admin" id="buffet-list"></div>
 
             <div class="buffet-form" id="buffet-form" role="group" aria-label="Adicionar item ao buffet">
               <input type="hidden" id="buffet-item-id">
-              <div class="row">
-                <label class="field"><span>Item</span>
-                  <input type="text" id="buffet-name" maxlength="80" placeholder="Ex.: Peru de Natal">
-                </label>
-                <label class="field"><span>Quantidade desejada</span>
-                  <input type="number" id="buffet-quantity" min="1" max="99" step="1" value="1" inputmode="numeric">
-                  <small>Serve de referência. O item pode ter várias pessoas vinculadas.</small>
-                </label>
-              </div>
+              <label class="field"><span>Item</span>
+                <input type="text" id="buffet-name" maxlength="80" placeholder="Ex.: Peru de Natal">
+              </label>
               <label class="field"><span>Descrição (opcional)</span>
                 <input type="text" id="buffet-description" maxlength="160" placeholder="Ex.: Assado de 4 kg, já temperado">
               </label>

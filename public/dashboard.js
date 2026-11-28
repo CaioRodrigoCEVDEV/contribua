@@ -29,7 +29,6 @@
   const buffetForm = document.getElementById("buffet-form");
   const buffetItemId = document.getElementById("buffet-item-id");
   const buffetName = document.getElementById("buffet-name");
-  const buffetQuantity = document.getElementById("buffet-quantity");
   const buffetDescription = document.getElementById("buffet-description");
   const buffetCategory = document.getElementById("buffet-category");
   const buffetSave = document.getElementById("buffet-save");
@@ -722,10 +721,9 @@
     } else {
       list.forEach((item) => buffetList.appendChild(buffetAdminItem(item)));
     }
-    const units = list.reduce((sum, item) => sum + item.quantity, 0);
-    const claimed = list.reduce((sum, item) => sum + item.claimed, 0);
+    const people = list.reduce((sum, item) => sum + (item.claimants || 0), 0);
     buffetMeta.textContent = list.length
-      ? `${list.length} ${list.length === 1 ? "item" : "itens"} · ${claimed} de ${units} ${units === 1 ? "unidade" : "unidades"}`
+      ? `${list.length} ${list.length === 1 ? "item" : "itens"} · ${people === 0 ? "nenhuma reserva" : `${people} ${people === 1 ? "pessoa" : "pessoas"}`}`
       : "Nenhum item";
   }
 
@@ -754,13 +752,13 @@
     const el = document.createElement("article");
     el.className = "buffet-admin-item";
     el.dataset.id = item.id;
-    const pct = item.quantity > 0 ? Math.min(100, Math.round((item.claimed / item.quantity) * 100)) : 0;
+    const people = item.claimants || 0;
     const group = buffetGroupMeta(buffetItemCategory(item));
     const media = item.image_url
       ? `<img src="${App.escape(item.image_url)}" alt="" loading="lazy">`
       : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>`;
     const claims = item.claims.map((claim) => `
-      <span class="buffet-claim-chip">${App.escape(claim.name)}${claim.quantity > 1 ? ` · ${claim.quantity}` : ""}
+      <span class="buffet-claim-chip">${App.escape(claim.name)}
         <button type="button" data-role="del-claim" data-claim-id="${claim.id}"
           aria-label="Remover reserva de ${App.escape(claim.name)}" title="Remover reserva">×</button>
       </span>`).join("");
@@ -770,10 +768,9 @@
         <div class="buffet-admin-head">
           <strong>${App.escape(item.name)}</strong>
           <span class="buffet-admin-category">${group.icon} ${App.escape(group.label)}</span>
-          <span class="pill${item.remaining === 0 ? "" : " gray"}">${item.claimed} de ${item.quantity}</span>
+          <span class="pill${people ? "" : " gray"}">${people ? `${people} ${people === 1 ? "pessoa" : "pessoas"}` : "Sem reserva"}</span>
         </div>
         ${item.description ? `<p class="buffet-admin-desc">${App.escape(item.description)}</p>` : ""}
-        <div class="buffet-admin-progress" aria-hidden="true"><span style="width:${pct}%"></span></div>
         ${claims ? `<div class="buffet-admin-claims">${claims}</div>` : `<span class="buffet-admin-none">Nenhuma reserva ainda</span>`}
       </div>
       <div class="buffet-admin-actions">
@@ -831,7 +828,6 @@
     buffetEditingId = "";
     buffetItemId.value = "";
     buffetName.value = "";
-    buffetQuantity.value = "1";
     buffetDescription.value = "";
     buffetCategory.value = "outros";
     buffetCategoryDirty = false;
@@ -847,7 +843,6 @@
     buffetEditingId = item.id;
     buffetItemId.value = item.id;
     buffetName.value = item.name;
-    buffetQuantity.value = String(item.quantity);
     buffetDescription.value = item.description || "";
     buffetCategory.value = buffetItemCategory(item);
     buffetCategoryDirty = false;
@@ -869,12 +864,11 @@
       buffetName.focus();
       return;
     }
-    const quantity = Math.min(99, Math.max(1, Math.round(Number(buffetQuantity.value) || 1)));
     const description = buffetDescription.value.trim();
     const category = buffetCategory.value
       || (window.BuffetImages ? window.BuffetImages.suggestCategory(name) : "outros");
     const editing = Boolean(buffetEditingId);
-    const body = { name, description, quantity, category };
+    const body = { name, description, category };
 
     const suggestion = buffetSuggestion(name);
     if (buffetImageDirty) body.image = buffetImageData;

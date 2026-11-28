@@ -10,6 +10,7 @@ import tableRoutes from "./routes/tables.js";
 import publicRoutes from "./routes/public.js";
 import settingsRoutes from "./routes/settings.js";
 import integrationRoutes from "./routes/integrations.js";
+import devRoutes from "./routes/dev.js";
 import { pool } from "./db.js";
 
 process.on("unhandledRejection", (error) => console.error("Unhandled rejection:", error));
@@ -100,6 +101,12 @@ app.get("/t/:slug", async (req, res, next) => {
 });
 
 app.use(express.static(publicDir));
+
+// Harness de pior caso (break-ui): existe só fora de produção.
+if (process.env.NODE_ENV !== "production") {
+  app.use("/dev", devRoutes);
+  app.use("/dev", express.static(join(here, "..", "dev")));
+}
 
 app.use("/api", (req, res) => res.status(404).json({ error: "Rota não encontrada." }));
 

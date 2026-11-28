@@ -89,9 +89,12 @@ CREATE TABLE IF NOT EXISTS buffet_items (
   -- data URL de upload ou caminho de uma foto automática em /buffet.
   image       text NOT NULL DEFAULT '',
   quantity    integer NOT NULL DEFAULT 1,
+  category    text NOT NULL DEFAULT '',
   position    integer NOT NULL DEFAULT 0,
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE buffet_items ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS buffet_items_table_idx ON buffet_items (table_id, position);
 

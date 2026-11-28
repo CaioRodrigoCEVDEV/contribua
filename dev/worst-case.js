@@ -79,6 +79,7 @@
       name,
       description: extra.description || "",
       quantity,
+      category: extra.category || "",
       has_image: Boolean(extra.image_url),
       image_url: extra.image_url || "",
       claims,
@@ -103,18 +104,26 @@
     return [
       buffetItem("b1", "Peru de Natal", 1, [{ id: "c1", name: "Ana Souza", quantity: 1 }], {
         description: "Assado de 4 kg, já temperado.",
-        image_url: "/buffet/peru.jpg"
+        image_url: "/buffet/peru.jpg",
+        category: "principais"
       }),
       buffetItem("b2", "Refrigerante 2L", 4, [
         { id: "c2", name: "Bruno Lima", quantity: 2 },
         { id: "c3", name: "Carla Dias", quantity: 1 }
-      ], { description: "Guaraná, Coca e afins.", image_url: "/buffet/bebidas.jpg" }),
+      ], { description: "Guaraná, Coca e afins.", image_url: "/buffet/bebidas.jpg", category: "bebidas" }),
       buffetItem("b3", "Salada de frutas", 2, [], {
         description: "Com mamão, banana e uva.",
-        image_url: "/buffet/frutas.jpg"
+        image_url: "/buffet/frutas.jpg",
+        category: "sobremesas"
       }),
       buffetItem("b4", "Guardanapos", 1, [{ id: "c4", name: "Diego Alves", quantity: 1 }], {
-        image_url: "/buffet/descartaveis.jpg"
+        image_url: "/buffet/descartaveis.jpg",
+        category: "outros"
+      }),
+      buffetItem("b5", "Arroz branco", 2, [], {
+        description: "Serve umas 10 pessoas.",
+        image_url: "/buffet/arroz.jpg",
+        category: "acompanhamentos"
       })
     ];
   }
@@ -134,15 +143,25 @@
         {
           description:
             "Assado de 12 kg, já temperado e pronto para servir. Precisa de uma assadeira grande e alguém para buscar na padaria do bairro antes das 18h.",
-          image_url: "/buffet/peru.jpg"
+          image_url: "/buffet/peru.jpg",
+          category: "principais"
         }
       ),
-      buffetItem("b2", "Refrigerante", 3, [], { description: "Qualquer sabor.", image_url: "/buffet/bebidas.jpg" }),
-      buffetItem("b3", "Gelo", 1, [{ id: "c10", name: "🦊 Fox", quantity: 1 }], { image_url: "/buffet/gelo.jpg" }),
+      buffetItem("b2", "Refrigerante", 3, [], { description: "Qualquer sabor.", image_url: "/buffet/bebidas.jpg", category: "bebidas" }),
+      buffetItem("b3", "Gelo", 1, [{ id: "c10", name: "🦊 Fox", quantity: 1 }], { image_url: "/buffet/gelo.jpg", category: "outros" }),
       buffetItem("b4", "Copo descartável", 10, [
         { id: "c11", name: "Đặng Thị Ngọc Hân", quantity: 4 },
         { id: "c12", name: "J", quantity: 6 }
-      ], { image_url: "/buffet/descartaveis.jpg" })
+      ], { image_url: "/buffet/descartaveis.jpg", category: "outros" }),
+      buffetItem("b5", "Arroz com feijão", 4, [], {
+        description: "Panela grande, por favor.",
+        image_url: "/buffet/arroz.jpg",
+        category: "acompanhamentos"
+      }),
+      buffetItem("b6", "Pudim de leite", 2, [{ id: "c13", name: "Ana Souza", quantity: 1 }], {
+        image_url: "/buffet/doces.jpg",
+        category: "sobremesas"
+      })
     ];
   }
 
@@ -182,7 +201,7 @@
       buffet = worstBuffet();
     } else if (state === "one") {
       participants = [{ id: "p0", name: "Jo", paid: false, note: "", position: 0 }];
-      buffet = [buffetItem("b1", "Gelo", 1, [], { description: "Um saco de 5 kg.", image_url: "/buffet/gelo.jpg" })];
+      buffet = [buffetItem("b1", "Gelo", 1, [], { description: "Um saco de 5 kg.", image_url: "/buffet/gelo.jpg", category: "outros" })];
     } else if (state === "many") {
       const pool = [
         "Maria Silva", "João Pereira", "Ana Beatriz Souza", "Carlos Eduardo Lima",
@@ -202,12 +221,17 @@
           "/buffet/arroz.jpg", "/buffet/massa.jpg", "/buffet/paes.jpg", "/buffet/doces.jpg",
           "/buffet/bebidas.jpg", "/buffet/cerveja.jpg", "/buffet/frutas.jpg", "/buffet/frios.jpg"
         ];
+        const categories = ["principais", "acompanhamentos", "sobremesas", "bebidas", "outros"];
         return buffetItem(
           `b${i}`,
           `Item do buffet ${i + 1} — ${pool[i % pool.length]}`,
           4,
           i % 3 === 0 ? [{ id: `c${i}`, name: pool[(i + 2) % pool.length], quantity: 1 }] : [],
-          { description: "Descrição curta do item para testar o card.", image_url: images[i % images.length] }
+          {
+            description: "Descrição curta do item para testar o card.",
+            image_url: images[i % images.length],
+            category: categories[i % categories.length]
+          }
         );
       });
     } else if (state === "empty") {
@@ -473,7 +497,11 @@
           item.quantity = Math.max(item.claimed, Math.round(Number(body.quantity) || 1));
           item.remaining = Math.max(0, item.quantity - item.claimed);
         }
-        if (body.image !== undefined) item.has_image = Boolean(body.image);
+        if (body.image !== undefined) {
+          item.has_image = Boolean(body.image);
+          item.image_url = body.image || "";
+        }
+        if (body.category !== undefined) item.category = body.category;
         poster.buffet_summary = summarizeBuffet(poster.buffet);
       }
       return json({ buffet: poster.buffet });
@@ -485,7 +513,8 @@
         try { body = JSON.parse(init.body || "{}"); } catch { /* ignora */ }
         const item = buffetItem(`b${Date.now()}`, body.name || "Novo item", Math.max(1, Math.round(Number(body.quantity) || 1)), [], {
           description: body.description || "",
-          image_url: body.image || ""
+          image_url: body.image || "",
+          category: body.category || ""
         });
         poster.buffet.push(item);
         poster.buffet_summary = summarizeBuffet(poster.buffet);

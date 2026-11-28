@@ -31,6 +31,7 @@
   const buffetName = document.getElementById("buffet-name");
   const buffetQuantity = document.getElementById("buffet-quantity");
   const buffetDescription = document.getElementById("buffet-description");
+  const buffetCategory = document.getElementById("buffet-category");
   const buffetSave = document.getElementById("buffet-save");
   const buffetCancelEdit = document.getElementById("buffet-cancel-edit");
   const buffetImageInput = document.getElementById("buffet-image-input");
@@ -48,6 +49,7 @@
   let buffetImageData = "";
   let buffetImageDirty = false;
   let buffetImageShown = "";
+  let buffetCategoryDirty = false;
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -707,6 +709,16 @@
       empty.className = "buffet-admin-empty";
       empty.textContent = "Nenhum item ainda. Adicione o primeiro abaixo.";
       buffetList.appendChild(empty);
+    } else if (window.BuffetImages) {
+      window.BuffetImages.groups.forEach((group) => {
+        const groupItems = list.filter((item) => buffetItemCategory(item) === group.id);
+        if (!groupItems.length) return;
+        const heading = document.createElement("h4");
+        heading.className = "buffet-admin-group";
+        heading.innerHTML = `<span>${group.icon} ${App.escape(group.label)}</span><b>${groupItems.length}</b>`;
+        buffetList.appendChild(heading);
+        groupItems.forEach((item) => buffetList.appendChild(buffetAdminItem(item)));
+      });
     } else {
       list.forEach((item) => buffetList.appendChild(buffetAdminItem(item)));
     }
@@ -717,11 +729,33 @@
       : "Nenhum item";
   }
 
+  function buffetItemCategory(item) {
+    if (!window.BuffetImages) return item.category || "outros";
+    const category = item.category || window.BuffetImages.suggestCategory(item.name);
+    return window.BuffetImages.groupFor(category).id;
+  }
+
+  function buffetGroupMeta(category) {
+    return window.BuffetImages
+      ? window.BuffetImages.groupFor(category)
+      : { icon: "🍽️", label: "Outros itens" };
+  }
+
+  function populateBuffetCategories() {
+    if (!window.BuffetImages || buffetCategory.options.length) return;
+    buffetCategory.innerHTML = window.BuffetImages.groups
+      .map((group) => `<option value="${group.id}">${group.icon} ${App.escape(group.label)}</option>`)
+      .join("");
+  }
+
+  populateBuffetCategories();
+
   function buffetAdminItem(item) {
     const el = document.createElement("article");
     el.className = "buffet-admin-item";
     el.dataset.id = item.id;
     const pct = item.quantity > 0 ? Math.round((item.claimed / item.quantity) * 100) : 0;
+    const group = buffetGroupMeta(buffetItemCategory(item));
     const media = item.image_url
       ? `<img src="${App.escape(item.image_url)}" alt="" loading="lazy">`
       : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>`;
@@ -735,6 +769,7 @@
       <div class="buffet-admin-body">
         <div class="buffet-admin-head">
           <strong>${App.escape(item.name)}</strong>
+          <span class="buffet-admin-category">${group.icon} ${App.escape(group.label)}</span>
           <span class="pill${item.remaining === 0 ? "" : " gray"}">${item.claimed} de ${item.quantity}</span>
         </div>
         ${item.description ? `<p class="buffet-admin-desc">${App.escape(item.description)}</p>` : ""}
@@ -798,6 +833,8 @@
     buffetName.value = "";
     buffetQuantity.value = "1";
     buffetDescription.value = "";
+    buffetCategory.value = "outros";
+    buffetCategoryDirty = false;
     buffetSave.textContent = "Adicionar item";
     buffetCancelEdit.hidden = true;
     buffetImageData = "";
@@ -812,6 +849,8 @@
     buffetName.value = item.name;
     buffetQuantity.value = String(item.quantity);
     buffetDescription.value = item.description || "";
+    buffetCategory.value = buffetItemCategory(item);
+    buffetCategoryDirty = false;
     buffetSave.textContent = "Salvar item";
     buffetCancelEdit.hidden = false;
     buffetImageData = "";
@@ -832,8 +871,10 @@
     }
     const quantity = Math.min(99, Math.max(1, Math.round(Number(buffetQuantity.value) || 1)));
     const description = buffetDescription.value.trim();
+    const category = buffetCategory.value
+      || (window.BuffetImages ? window.BuffetImages.suggestCategory(name) : "outros");
     const editing = Boolean(buffetEditingId);
-    const body = { name, description, quantity };
+    const body = { name, description, quantity, category };
 
     const suggestion = buffetSuggestion(name);
     if (buffetImageDirty) body.image = buffetImageData;
@@ -859,7 +900,13 @@
 
   buffetSave.addEventListener("click", saveBuffetItem);
   buffetCancelEdit.addEventListener("click", resetBuffetForm);
-  buffetName.addEventListener("input", () => applyBuffetAutoImage());
+  buffetName.addEventListener("input", () => {
+    if (!buffetCategoryDirty && window.BuffetImages) {
+      buffetCategory.value = window.BuffetImages.suggestCategory(buffetName.value);
+    }
+    applyBuffetAutoImage();
+  });
+  buffetCategory.addEventListener("change", () => { buffetCategoryDirty = true; });
   buffetImageAuto.addEventListener("click", () => applyBuffetAutoImage(true));
 
   buffetForm.addEventListener("keydown", (event) => {

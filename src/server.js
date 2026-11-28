@@ -100,6 +100,23 @@ app.get("/t/:slug", async (req, res, next) => {
   }
 });
 
+app.get("/t/:slug/buffet", async (req, res, next) => {
+  try {
+    const html = await readFile(join(publicDir, "buffet-page.html"), "utf8");
+    const { rows } = await pool.query(
+      "SELECT title FROM payment_tables WHERE slug = $1",
+      [req.params.slug]
+    );
+    const table = rows[0];
+    if (!table) return res.type("html").send(html);
+    const title = `${table.title || "Buffet"} — Buffet`;
+    const out = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+    res.type("html").send(out);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use(express.static(publicDir));
 
 // Harness de pior caso (break-ui): existe só fora de produção.

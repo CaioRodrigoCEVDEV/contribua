@@ -26,6 +26,20 @@
   <link rel="stylesheet" href="/poster.css">
 </head>
 <body>
+  <section class="buffet" id="buffet" hidden>
+    <div class="buffet-inner">
+      <div class="buffet-head">
+        <div>
+          <h2 class="buffet-title">Buffet</h2>
+          <p class="buffet-sub">Veja o que cada grupo precisa e reserve o que você vai levar.</p>
+        </div>
+        <span class="buffet-progress" id="buffet-progress">0 de 0</span>
+      </div>
+      <div class="buffet-group-chips" id="buffet-groups"></div>
+      <a class="buffet-open" id="buffet-open" href="#">Ver buffet completo <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
   <div class="poster-stage">
   <main class="poster">
     <header class="hero">
@@ -114,19 +128,6 @@
   </main>
   </div>
 
-  <section class="buffet" id="buffet" hidden>
-    <div class="buffet-inner">
-      <div class="buffet-head">
-        <div>
-          <h2 class="buffet-title">Buffet</h2>
-          <p class="buffet-sub">Escolha o que você vai levar. Os itens reservados mostram o nome de quem vai levar.</p>
-        </div>
-        <span class="buffet-progress" id="buffet-progress">0 de 0</span>
-      </div>
-      <div class="buffet-grid" id="buffet-grid"></div>
-    </div>
-  </section>
-
   <section class="place" id="place" hidden>
     <div class="place-inner">
       <h2 class="place-title" id="place-title">O local</h2>
@@ -167,6 +168,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/common.js"></script>
+  <script src="/buffet-images.js"></script>
   <script src="/vendor/html2canvas.min.js"></script>
   <script src="/poster.js"></script>
 </body>

@@ -173,6 +173,14 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .section-hint { color: var(--muted); font-size: 13px; line-height: 1.5; margin: -4px 0 14px; }
 .buffet-admin { display: grid; gap: 10px; margin-bottom: 16px; }
 .buffet-admin-empty { margin: 0; padding: 22px 16px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; color: var(--muted); font-size: 14px; }
+.buffet-admin-group {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
+  margin: 6px 0 -2px; padding-top: 10px; border-top: 1px solid var(--line);
+  font-size: 13px; font-weight: 800; color: var(--muted); letter-spacing: .03em; text-transform: uppercase;
+}
+.buffet-admin-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.buffet-admin-group b { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--muted); }
+.buffet-admin-category { font-size: 12px; font-weight: 600; color: var(--muted); }
 .buffet-admin-item {
   display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 14px; align-items: start;
   padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2);

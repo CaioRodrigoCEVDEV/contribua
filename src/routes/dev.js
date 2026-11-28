@@ -36,4 +36,8 @@ router.get("/dashboard", (req, res, next) => {
   sendWithHarness("dashboard.html", res).catch(next);
 });
 
+router.get("/buffet", (req, res, next) => {
+  sendWithHarness("buffet-page.html", res).catch(next);
+});
+
 export default router;

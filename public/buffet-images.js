@@ -1,78 +1,103 @@
 /*
- * Fotos automáticas do buffet: escolhe uma imagem pelo nome do item.
+ * Catálogo automático do buffet: escolhe a foto e o grupo pelo nome do item.
  * Tudo é servido localmente em /buffet — sem API externa, chave ou upload.
  */
 (function () {
   "use strict";
 
+  const GROUPS = [
+    { id: "principais", label: "Pratos principais", icon: "🍖" },
+    { id: "acompanhamentos", label: "Acompanhamentos", icon: "🥗" },
+    { id: "sobremesas", label: "Sobremesas", icon: "🍰" },
+    { id: "bebidas", label: "Bebidas", icon: "🥤" },
+    { id: "outros", label: "Outros itens", icon: "🍽️" }
+  ];
+
   const CATEGORIES = [
     {
       image: "/buffet/peru.jpg",
+      group: "principais",
       words: ["peru", "chester", "peru de natal", "ave de natal"]
     },
     {
       image: "/buffet/linguica.jpg",
+      group: "principais",
       words: ["linguica", "linguicas", "salsicha", "salsichas", "calabresa", "toscana", "paio", "hot dog", "cachorro quente"]
     },
     {
       image: "/buffet/carne.jpg",
+      group: "principais",
       words: ["carne", "carnes", "carne bovina", "picanha", "churrasco", "bife", "costela", "maminha", "alcatra", "contrafile", "file", "cupim", "patinho", "acem", "bovino", "steak", "espetinho", "espeto", "pernil", "lombo", "suino", "leitao", "costelinha"]
     },
     {
       image: "/buffet/frango.jpg",
+      group: "principais",
       words: ["frango", "frangos", "galinha", "coxa", "sobrecoxa", "asa", "frango a passarinho"]
     },
     {
       image: "/buffet/peixe.jpg",
+      group: "principais",
       words: ["peixe", "peixes", "salmao", "tilapia", "atum", "bacalhau", "camarao", "frutos do mar", "seafood", "sushi"]
     },
     {
+      image: "/buffet/massa.jpg",
+      group: "principais",
+      words: ["massa", "massas", "macarrao", "lasanha", "espaguete", "nhoque", "penne", "talharim", "carbonara", "bolonhesa"]
+    },
+    {
       image: "/buffet/frutas.jpg",
+      group: "sobremesas",
       words: ["fruta", "frutas", "salada de fruta", "salada de frutas", "melancia", "abacaxi", "uva", "banana", "mamao", "laranja", "morango", "manga", "pera", "maca", "kiwi", "limao", "melao", "ameixa", "pessego"]
     },
     {
+      image: "/buffet/doces.jpg",
+      group: "sobremesas",
+      words: ["bolo", "bolos", "doce", "doces", "tortas", "sobremesas", "pudins", "brigadeiros", "chocolates", "sorvetes", "panetone", "panettone", "chocotone", "sobremesa", "torta", "pudim", "brigadeiro", "chocolate", "sorvete", "mousse", "pave", "cookie", "cupcake", "beijinho", "quindim", "gelado"]
+    },
+    {
       image: "/buffet/salada.jpg",
+      group: "acompanhamentos",
       words: ["salada", "saladas", "salpicao", "maionese", "alface", "rucula", "tomate", "pepino", "verdura", "legume", "vinagrete", "repolho", "cenoura", "beterraba", "brocolis", "couve"]
     },
     {
       image: "/buffet/arroz.jpg",
+      group: "acompanhamentos",
       words: ["arroz", "feijao", "feijoada", "risoto", "farofa", "tropeiro", "galinhada", "strogonoff", "escondidinho"]
     },
     {
-      image: "/buffet/massa.jpg",
-      words: ["massa", "massas", "macarrao", "lasanha", "espaguete", "nhoque", "penne", "talharim", "carbonara", "bolonhesa"]
-    },
-    {
       image: "/buffet/paes.jpg",
+      group: "acompanhamentos",
       words: ["pao", "paes", "broa", "bisnaga", "rosca", "bolacha", "torrada", "croissant", "baguete", "baguette", "pao de queijo", "pao frances", "ciabatta"]
     },
     {
-      image: "/buffet/doces.jpg",
-      words: ["bolo", "bolos", "doce", "doces", "tortas", "sobremesas", "pudins", "brigadeiros", "chocolates", "sorvetes", "sobremesa", "torta", "pudim", "brigadeiro", "chocolate", "sorvete", "mousse", "pave", "cookie", "cupcake", "beijinho", "quindim", "gelado"]
+      image: "/buffet/frios.jpg",
+      group: "acompanhamentos",
+      words: ["queijo", "queijos", "presunto", "presuntos", "tender", "frios", "mortadela", "salame", "azeitona", "pate", "manteiga", "requeijao", "cream cheese", "ricota", "parmesao"]
+    },
+    {
+      image: "/buffet/petiscos.jpg",
+      group: "acompanhamentos",
+      words: ["petisco", "petiscos", "salgadinho", "salgadinhos", "chips", "amendoim", "castanha", "pipoca", "bolinho", "coxinha", "pastel", "pizza", "batata frita", "batata", "mandioca", "nacho", "torresmo", "croquete", "empada"]
     },
     {
       image: "/buffet/cerveja.jpg",
+      group: "bebidas",
       words: ["cerveja", "cervejas", "chopp", "chope", "brahma", "skol", "heineken", "budweiser", "corona", "antartica", "original", "spaten", "stella"]
     },
     {
       image: "/buffet/bebidas.jpg",
+      group: "bebidas",
       words: ["refrigerante", "refrigerantes", "refri", "sucos", "aguas", "bebidas", "suco", "agua", "drink", "limonada", "coca", "guarana", "fanta", "sprite", "energetico", "vinho", "champanhe", "espumante", "caipirinha", "cha", "cafe", "bebida"]
     },
     {
       image: "/buffet/gelo.jpg",
+      group: "outros",
       words: ["gelo", "ice", "gelo em cubos"]
     },
     {
-      image: "/buffet/frios.jpg",
-      words: ["queijo", "queijos", "presunto", "presuntos", "tender", "frios", "mortadela", "salame", "azeitona", "pate", "manteiga", "requeijao", "cream cheese", "ricota", "parmesao"]
-    },
-    {
       image: "/buffet/descartaveis.jpg",
+      group: "outros",
       words: ["prato", "pratos", "copo", "copos", "guardanapo", "guardanapos", "talher", "talheres", "descartavel", "descartaveis", "canudo", "canudos", "saco", "sacos", "papel", "vela", "velas", "toalha", "toalhas", "bandeja", "bandejas", "recipiente", "recipientes", "marmita", "marmitas", "embalagem", "embalagens", "carvao"]
-    },
-    {
-      image: "/buffet/petiscos.jpg",
-      words: ["petisco", "petiscos", "salgadinho", "salgadinhos", "chips", "amendoim", "castanha", "pipoca", "bolinho", "coxinha", "pastel", "pizza", "batata frita", "batata", "mandioca", "nacho", "torresmo", "croquete", "empada"]
     }
   ];
 
@@ -89,17 +114,33 @@
     return new RegExp(`(^|[^a-z0-9])${word}([^a-z0-9]|$)`).test(text);
   }
 
-  function suggest(name) {
+  function matchCategory(name) {
     const text = normalize(name).trim();
-    if (!text) return "";
-    for (const category of CATEGORIES) {
-      if (category.words.some((word) => matches(text, word))) return category.image;
-    }
-    return FALLBACK;
+    if (!text) return null;
+    return CATEGORIES.find((category) => category.words.some((word) => matches(text, word))) || null;
+  }
+
+  function suggest(name) {
+    if (!normalize(name).trim()) return "";
+    const category = matchCategory(name);
+    return category ? category.image : FALLBACK;
+  }
+
+  function suggestCategory(name) {
+    const category = matchCategory(name);
+    return category ? category.group : "outros";
+  }
+
+  function groupFor(value) {
+    const id = String(value || "").trim();
+    return GROUPS.find((group) => group.id === id) || GROUPS[GROUPS.length - 1];
   }
 
   window.BuffetImages = {
     suggest,
+    suggestCategory,
+    groupFor,
+    groups: GROUPS,
     fallback: FALLBACK,
     images: CATEGORIES.map((category) => category.image).concat(FALLBACK)
   };

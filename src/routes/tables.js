@@ -4,7 +4,7 @@ import { requireAuth } from "../auth.js";
 import { uniqueSlug } from "../slug.js";
 import { decryptSecret } from "../crypto.js";
 import { generateWhatsappMessage } from "../openai.js";
-import { loadBuffet, toQuantity } from "../buffet.js";
+import { loadBuffet, toQuantity, normalizeCategory } from "../buffet.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -217,8 +217,8 @@ router.post("/:id/duplicate", async (req, res, next) => {
     );
 
     await client.query(
-      `INSERT INTO buffet_items (table_id, name, description, image, quantity, position)
-       SELECT $1, name, description, image, quantity, position
+      `INSERT INTO buffet_items (table_id, name, description, image, quantity, category, position)
+       SELECT $1, name, description, image, quantity, category, position
          FROM buffet_items WHERE table_id = $2 ORDER BY position, created_at`,
       [table.id, source.id]
     );
@@ -475,6 +475,7 @@ router.post("/:id/buffet", async (req, res, next) => {
     if (!name) return res.status(400).json({ error: "Informe o nome do item." });
     const description = String(req.body?.description || "").trim().slice(0, 160);
     const quantity = toQuantity(req.body?.quantity, 1);
+    const category = normalizeCategory(req.body?.category);
     const image = sanitizeBuffetImage(req.body?.image, "");
 
     const { rows: countRows } = await query(
@@ -490,9 +491,9 @@ router.post("/:id/buffet", async (req, res, next) => {
       [table.id]
     );
     await query(
-      `INSERT INTO buffet_items (table_id, name, description, image, quantity, position)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [table.id, name, description, image, quantity, posRows[0].next]
+      `INSERT INTO buffet_items (table_id, name, description, image, quantity, category, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [table.id, name, description, image, quantity, category, posRows[0].next]
     );
 
     res.status(201).json({ buffet: await loadBuffet(table) });
@@ -524,6 +525,9 @@ router.put("/:id/buffet/:itemId", async (req, res, next) => {
     const quantity = req.body?.quantity === undefined
       ? existing.quantity
       : toQuantity(req.body.quantity, existing.quantity);
+    const category = req.body?.category === undefined
+      ? existing.category
+      : normalizeCategory(req.body.category) || existing.category;
     const image = req.body?.image === undefined
       ? existing.image
       : sanitizeBuffetImage(req.body.image, existing.image);
@@ -541,9 +545,9 @@ router.put("/:id/buffet/:itemId", async (req, res, next) => {
 
     await query(
       `UPDATE buffet_items
-          SET name = $1, description = $2, image = $3, quantity = $4
-        WHERE id = $5 AND table_id = $6`,
-      [name, description, image, quantity, existing.id, table.id]
+          SET name = $1, description = $2, image = $3, quantity = $4, category = $5
+        WHERE id = $6 AND table_id = $7`,
+      [name, description, image, quantity, category, existing.id, table.id]
     );
 
     res.json({ buffet: await loadBuffet(table) });

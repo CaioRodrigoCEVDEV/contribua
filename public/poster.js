@@ -17,17 +17,15 @@
   const lightboxImg = document.getElementById("lightbox-img");
 
   const buffetSection = document.getElementById("buffet");
-  const buffetGrid = document.getElementById("buffet-grid");
+  const buffetGroups = document.getElementById("buffet-groups");
   const buffetProgress = document.getElementById("buffet-progress");
-  const buffetKey = `contribua-buffet:${slug}`;
+  const buffetOpen = document.getElementById("buffet-open");
 
   let table = null;
   let images = [];
   let slideIndex = 0;
   let slideTimer = null;
   let lightboxIndex = 0;
-  let buffetOpenForm = "";
-  let buffetBusy = false;
 
   function setText(id, value) {
     const el = document.getElementById(id);
@@ -156,88 +154,10 @@
 
   /* ---------- Buffet ---------- */
 
-  function readBuffetMemory() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(buffetKey) || "{}");
-      return {
-        name: typeof raw.name === "string" ? raw.name : "",
-        claims: Array.isArray(raw.claims)
-          ? raw.claims.filter((claim) => claim && typeof claim.id === "string" && typeof claim.token === "string")
-          : []
-      };
-    } catch {
-      return { name: "", claims: [] };
-    }
-  }
-
-  function writeBuffetMemory(patch) {
-    const memory = { ...readBuffetMemory(), ...patch };
-    try {
-      localStorage.setItem(buffetKey, JSON.stringify(memory));
-    } catch {
-      /* sem localStorage: a reserva continua válida, só não fica lembrada */
-    }
-  }
-
-  function buffetAction(item, mineClaims) {
-    if (!table.allow_public_edit) return "";
-    if (buffetOpenForm === item.id) {
-      const remembered = App.escape(readBuffetMemory().name);
-      return `
-        <form class="buffet-claim-form" data-item="${item.id}">
-          <input name="name" type="text" maxlength="80" placeholder="Seu nome" autocomplete="name" value="${remembered}" aria-label="Seu nome">
-          ${item.quantity > 1 ? `
-            <div class="buffet-claim-qty">
-              <span>Quantas unidades?</span>
-              <input name="quantity" type="number" min="1" max="${item.remaining}" step="1" value="1" inputmode="numeric" aria-label="Quantidade de unidades">
-            </div>` : ""}
-          <div class="buffet-claim-form-actions">
-            <button type="button" class="buffet-secondary" data-action="close">Cancelar</button>
-            <button type="submit" class="buffet-primary" ${buffetBusy ? "disabled" : ""}>Confirmar</button>
-          </div>
-        </form>`;
-    }
-    if (item.remaining > 0) {
-      return `<button class="buffet-claim-button" type="button" data-action="open">${mineClaims.length ? "Reservar mais" : "Vou levar"}</button>`;
-    }
-    return `<button class="buffet-claim-button" type="button" disabled>Já reservado</button>`;
-  }
-
-  function buffetCard(item, mineIds) {
-    const card = document.createElement("article");
-    card.className = "buffet-card";
-    card.dataset.item = item.id;
-
-    const pct = item.quantity > 0 ? Math.min(100, Math.round((item.claimed / item.quantity) * 100)) : 0;
-    const mineClaims = item.claims.filter((claim) => mineIds.has(claim.id));
-    const media = item.image_url
-      ? `<img src="${App.escape(item.image_url)}" alt="" loading="lazy">`
-      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="m4 17 5-4 4 3 3-2 4 3"></path></svg>`;
-
-    const claims = item.claims.length
-      ? `<ul class="buffet-claims">${item.claims.map((claim) => {
-          const isMine = mineIds.has(claim.id);
-          return `<li class="${isMine ? "is-mine" : ""}">
-            <span>${App.escape(claim.name)}</span>${claim.quantity > 1 ? `<b>×${claim.quantity}</b>` : ""}
-            ${isMine && table.allow_public_edit ? `<button type="button" data-action="remove-claim" data-claim="${claim.id}"
-              aria-label="Cancelar reserva de ${App.escape(claim.name)}" title="Cancelar reserva">×</button>` : ""}
-          </li>`;
-        }).join("")}</ul>`
-      : `<span class="buffet-note">Ninguém reservou ainda.</span>`;
-
-    card.innerHTML = `
-      <div class="buffet-media">${media}</div>
-      <div class="buffet-body">
-        <div class="buffet-title-row">
-          <h3>${App.escape(item.name)}</h3>
-          <span class="buffet-badge${item.remaining === 0 ? " is-full" : ""}">${item.claimed} de ${item.quantity}</span>
-        </div>
-        ${item.description ? `<p class="buffet-desc">${App.escape(item.description)}</p>` : ""}
-        <div class="buffet-bar" role="progressbar" aria-label="${App.escape(item.name)} reservado" aria-valuemin="0" aria-valuemax="${item.quantity}" aria-valuenow="${item.claimed}"><span style="width:${pct}%"></span></div>
-        ${claims}
-        ${buffetAction(item, mineClaims)}
-      </div>`;
-    return card;
+  function buffetCategory(item) {
+    if (!window.BuffetImages) return item.category || "outros";
+    const category = item.category || window.BuffetImages.suggestCategory(item.name);
+    return window.BuffetImages.groupFor(category).id;
   }
 
   function renderBuffet() {
@@ -252,111 +172,31 @@
     const claimed = items.reduce((sum, item) => sum + item.claimed, 0);
     buffetProgress.textContent = `${claimed} de ${units} reservados`;
 
-    const mineIds = new Set(readBuffetMemory().claims.map((claim) => claim.id));
-    buffetGrid.innerHTML = "";
-    items.forEach((item) => buffetGrid.appendChild(buffetCard(item, mineIds)));
+    const href = `/t/${encodeURIComponent(slug)}/buffet`;
+    buffetOpen.href = href;
 
-    if (buffetOpenForm) {
-      const input = buffetGrid.querySelector(`[data-item="${buffetOpenForm}"] input[name="name"]`);
-      if (input) input.focus();
-    }
+    const groups = window.BuffetImages
+      ? window.BuffetImages.groups
+      : [{ id: "outros", label: "Outros itens", icon: "🍽️" }];
+    const counts = new Map();
+    items.forEach((item) => {
+      const id = buffetCategory(item);
+      counts.set(id, (counts.get(id) || 0) + 1);
+    });
+    buffetGroups.innerHTML = groups
+      .filter((group) => counts.get(group.id))
+      .map((group) => `
+        <a class="buffet-group-chip" href="${App.escape(href)}#grupo-${group.id}">
+          <span class="buffet-group-icon" aria-hidden="true">${group.icon}</span>
+          <span class="buffet-group-label">${App.escape(group.label)}</span>
+          <b>${counts.get(group.id)}</b>
+        </a>`)
+      .join("");
   }
 
-  buffetGrid.addEventListener("click", async (event) => {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-    const card = button.closest(".buffet-card");
-    const item = card ? (table.buffet || []).find((entry) => entry.id === card.dataset.item) : null;
-    if (!item) return;
-
-    if (button.dataset.action === "open") {
-      buffetOpenForm = item.id;
-      renderBuffet();
-      return;
-    }
-
-    if (button.dataset.action === "close") {
-      buffetOpenForm = "";
-      renderBuffet();
-      return;
-    }
-
-    if (button.dataset.action === "remove-claim") {
-      const claimId = button.dataset.claim;
-      const claim = item.claims.find((entry) => entry.id === claimId);
-      if (!claim) return;
-      const ok = await App.confirm("A reserva será removida e outra pessoa poderá levar este item.", {
-        title: "Cancelar reserva?",
-        confirmLabel: "Cancelar reserva",
-        danger: true
-      });
-      if (!ok) return;
-      const memory = readBuffetMemory();
-      const stored = memory.claims.find((entry) => entry.id === claimId);
-      if (!stored) {
-        App.toast("Só é possível cancelar reservas feitas neste navegador.");
-        return;
-      }
-      button.disabled = true;
-      try {
-        const { table: updated } = await App.api(`/api/public/${slug}/buffet/claims/${claimId}`, {
-          method: "DELETE",
-          body: { token: stored.token }
-        });
-        writeBuffetMemory({ claims: memory.claims.filter((entry) => entry.id !== claimId) });
-        table = updated;
-        renderBuffet();
-        App.toast("Reserva cancelada.");
-      } catch (error) {
-        App.toast(error.message);
-        button.disabled = false;
-      }
-    }
-  });
-
-  buffetGrid.addEventListener("submit", async (event) => {
-    const form = event.target.closest(".buffet-claim-form");
-    if (!form) return;
-    event.preventDefault();
-    if (buffetBusy) return;
-
-    const item = (table.buffet || []).find((entry) => entry.id === form.dataset.item);
-    if (!item) return;
-
-    const nameInput = form.querySelector('input[name="name"]');
-    const name = nameInput.value.trim();
-    if (!name) {
-      App.toast("Escreva seu nome para reservar.");
-      nameInput.focus();
-      return;
-    }
-    const quantityInput = form.querySelector('input[name="quantity"]');
-    const quantity = quantityInput
-      ? Math.min(item.remaining, Math.max(1, Math.round(Number(quantityInput.value) || 1)))
-      : 1;
-
-    const submit = form.querySelector('button[type="submit"]');
-    buffetBusy = true;
-    submit.disabled = true;
-    submit.textContent = "Reservando...";
-    try {
-      const { claim, table: updated } = await App.api(`/api/public/${slug}/buffet/${item.id}/claim`, {
-        method: "POST",
-        body: { name, quantity }
-      });
-      const memory = readBuffetMemory();
-      writeBuffetMemory({ name, claims: [...memory.claims, { id: claim.id, token: claim.token }] });
-      table = updated;
-      buffetOpenForm = "";
-      renderBuffet();
-      App.toast("Reserva feita! Obrigado.");
-    } catch (error) {
-      App.toast(error.message);
-      submit.disabled = false;
-      submit.textContent = "Confirmar";
-    } finally {
-      buffetBusy = false;
-    }
+  buffetSection.addEventListener("click", (event) => {
+    if (event.target.closest("a")) return;
+    if (buffetOpen.href) location.href = buffetOpen.href;
   });
 
   function renderCarousel() {

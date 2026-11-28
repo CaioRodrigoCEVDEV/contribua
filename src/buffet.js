@@ -1,5 +1,18 @@
 import { query } from "./db.js";
 
+export const BUFFET_CATEGORIES = [
+  "principais",
+  "acompanhamentos",
+  "sobremesas",
+  "bebidas",
+  "outros"
+];
+
+export function normalizeCategory(value) {
+  const category = String(value || "").trim().toLowerCase();
+  return BUFFET_CATEGORIES.includes(category) ? category : "";
+}
+
 export function toQuantity(value, fallback = 1) {
   const n = Math.round(Number(value));
   if (!Number.isFinite(n) || n < 1) return fallback;
@@ -41,6 +54,7 @@ export function buildBuffet(items, claims, slug) {
       name: item.name,
       description: item.description,
       quantity: item.quantity,
+      category: item.category || "",
       has_image: hasImage,
       image_url: imageUrl,
       claims: itemClaims,
@@ -52,7 +66,7 @@ export function buildBuffet(items, claims, slug) {
 
 export async function loadBuffet(table) {
   const { rows: items } = await query(
-    `SELECT id, name, description, quantity, image
+    `SELECT id, name, description, quantity, category, image
        FROM buffet_items
       WHERE table_id = $1
       ORDER BY position, created_at`,

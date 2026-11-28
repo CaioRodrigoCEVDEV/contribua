@@ -18,6 +18,7 @@ async function sendWithHarness(file, res) {
   const out = html
     .replace('href="platform.css"', 'href="/platform.css"')
     .replace('src="common.js"', 'src="/common.js"')
+    .replace('src="buffet-images.js"', 'src="/buffet-images.js"')
     .replace('src="crm-send.js"', 'src="/crm-send.js"')
     .replace('src="dashboard.js"', 'src="/dashboard.js"')
     .replace(

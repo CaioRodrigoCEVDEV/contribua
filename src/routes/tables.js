@@ -23,6 +23,20 @@ function sanitizeImage(value, fallback = "") {
   return str.length > 2_000_000 ? fallback : str;
 }
 
+/*
+ * Foto do buffet: aceita upload em data URL ou uma das fotos automáticas
+ * servidas em /buffet. O padrão impede caminhos arbitrários.
+ */
+const BUFFET_IMAGE_RE = /^\/buffet\/[a-z0-9-]+\.(?:jpe?g|png|webp)$/i;
+
+function sanitizeBuffetImage(value, fallback = "") {
+  if (value === undefined) return fallback;
+  const str = String(value).trim();
+  if (!str) return "";
+  if (BUFFET_IMAGE_RE.test(str)) return str;
+  return sanitizeImage(value, fallback);
+}
+
 function sanitizeUrl(value, fallback = "") {
   if (value === undefined) return fallback;
   const str = String(value).trim();
@@ -461,7 +475,7 @@ router.post("/:id/buffet", async (req, res, next) => {
     if (!name) return res.status(400).json({ error: "Informe o nome do item." });
     const description = String(req.body?.description || "").trim().slice(0, 160);
     const quantity = toQuantity(req.body?.quantity, 1);
-    const image = sanitizeImage(req.body?.image, "");
+    const image = sanitizeBuffetImage(req.body?.image, "");
 
     const { rows: countRows } = await query(
       "SELECT COUNT(*)::int AS n FROM buffet_items WHERE table_id = $1",
@@ -512,7 +526,7 @@ router.put("/:id/buffet/:itemId", async (req, res, next) => {
       : toQuantity(req.body.quantity, existing.quantity);
     const image = req.body?.image === undefined
       ? existing.image
-      : sanitizeImage(req.body.image, existing.image);
+      : sanitizeBuffetImage(req.body.image, existing.image);
 
     const { rows: claimRows } = await query(
       "SELECT COALESCE(SUM(quantity), 0)::int AS claimed FROM buffet_claims WHERE item_id = $1",

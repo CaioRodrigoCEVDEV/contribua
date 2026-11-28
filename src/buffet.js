@@ -7,10 +7,11 @@ export function toQuantity(value, fallback = 1) {
 }
 
 /*
- * Monta o buffet a partir das linhas do banco. A imagem fica armazenada como
- * data URL e é exposta por uma rota pública, para não trafegar a imagem
- * inteira em cada listagem. O token da reserva nunca sai daqui: só é devolvido
- * no momento em que a reserva é criada, para o mesmo navegador poder cancelar.
+ * Monta o buffet a partir das linhas do banco. Imagens de upload ficam como
+ * data URL e são expostas por uma rota pública; as fotos automáticas são
+ * arquivos locais em /buffet e entram direto no card. O token da reserva nunca
+ * sai daqui: só é devolvido no momento em que a reserva é criada, para o mesmo
+ * navegador poder cancelar.
  */
 export function buildBuffet(items, claims, slug) {
   const claimsByItem = new Map();
@@ -26,13 +27,22 @@ export function buildBuffet(items, claims, slug) {
   return items.map((item) => {
     const itemClaims = claimsByItem.get(item.id) || [];
     const claimed = itemClaims.reduce((sum, claim) => sum + claim.quantity, 0);
+    const image = typeof item.image === "string" ? item.image : "";
+    const hasImage = image ? true : item.image === undefined && Boolean(item.has_image);
+    const imageUrl = !hasImage
+      ? ""
+      : image.startsWith("/buffet/")
+        ? image
+        : slug
+          ? `/api/public/${slug}/buffet/${item.id}/image`
+          : "";
     return {
       id: item.id,
       name: item.name,
       description: item.description,
       quantity: item.quantity,
-      has_image: Boolean(item.has_image),
-      image_url: item.has_image && slug ? `/api/public/${slug}/buffet/${item.id}/image` : "",
+      has_image: hasImage,
+      image_url: imageUrl,
       claims: itemClaims,
       claimed,
       remaining: Math.max(0, item.quantity - claimed)
@@ -42,7 +52,7 @@ export function buildBuffet(items, claims, slug) {
 
 export async function loadBuffet(table) {
   const { rows: items } = await query(
-    `SELECT id, name, description, quantity, (image <> '') AS has_image
+    `SELECT id, name, description, quantity, image
        FROM buffet_items
       WHERE table_id = $1
       ORDER BY position, created_at`,

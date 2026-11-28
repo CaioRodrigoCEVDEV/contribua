@@ -1,10 +1,11 @@
-const CACHE = "contribua-v5";
+const CACHE = "contribua-v6";
 const ASSETS = [
   "/",
   "/dashboard",
   "/platform.css",
   "/poster.css",
   "/common.js",
+  "/buffet-images.js",
   "/index.js",
   "/crm-send.js",
   "/dashboard.js",

@@ -37,6 +37,7 @@
   const buffetImageThumb = document.getElementById("buffet-image-thumb");
   const buffetImagePreview = document.getElementById("buffet-image-preview");
   const buffetImageRemove = document.getElementById("buffet-image-remove");
+  const buffetImageAuto = document.getElementById("buffet-image-auto");
 
   let mode = "create";
   let current = null;
@@ -46,6 +47,7 @@
   let buffetEditingId = "";
   let buffetImageData = "";
   let buffetImageDirty = false;
+  let buffetImageShown = "";
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -746,13 +748,48 @@
     return el;
   }
 
+  function buffetSuggestion(name) {
+    return window.BuffetImages ? window.BuffetImages.suggest(name) : "";
+  }
+
+  function isAutoBuffetImage(url) {
+    return String(url || "").startsWith("/buffet/");
+  }
+
   function renderBuffetImagePreview(url) {
+    buffetImageShown = url || "";
     const has = Boolean(url);
     buffetImageThumb.classList.toggle("has-image", has);
     buffetImagePreview.hidden = !has;
     buffetImageRemove.hidden = !has;
     if (has) buffetImagePreview.src = url;
     else buffetImagePreview.removeAttribute("src");
+    updateBuffetAutoButton();
+  }
+
+  function updateBuffetAutoButton() {
+    const suggestion = buffetSuggestion(buffetName.value);
+    buffetImageAuto.hidden = !suggestion || suggestion === buffetImageShown;
+  }
+
+  function applyBuffetAutoImage(force = false) {
+    const suggestion = buffetSuggestion(buffetName.value);
+    if (!suggestion) {
+      if (force) {
+        App.toast("Escreva o nome do item para escolher a foto.");
+        buffetName.focus();
+      }
+      updateBuffetAutoButton();
+      return;
+    }
+    const canApply = force || (!buffetImageDirty && (!buffetImageShown || isAutoBuffetImage(buffetImageShown)));
+    if (!canApply) {
+      updateBuffetAutoButton();
+      return;
+    }
+    buffetImageData = suggestion;
+    buffetImageDirty = false;
+    renderBuffetImagePreview(suggestion);
   }
 
   function resetBuffetForm() {
@@ -780,6 +817,7 @@
     buffetImageData = "";
     buffetImageDirty = false;
     renderBuffetImagePreview(item.image_url || "");
+    applyBuffetAutoImage();
     buffetName.focus();
     buffetForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -796,7 +834,11 @@
     const description = buffetDescription.value.trim();
     const editing = Boolean(buffetEditingId);
     const body = { name, description, quantity };
-    if (!editing || buffetImageDirty) body.image = buffetImageData;
+
+    const suggestion = buffetSuggestion(name);
+    if (buffetImageDirty) body.image = buffetImageData;
+    else if (buffetImageData) body.image = buffetImageData;
+    else if (!editing || !buffetImageShown) body.image = suggestion;
 
     buffetSave.disabled = true;
     buffetSave.textContent = "Salvando...";
@@ -817,6 +859,8 @@
 
   buffetSave.addEventListener("click", saveBuffetItem);
   buffetCancelEdit.addEventListener("click", resetBuffetForm);
+  buffetName.addEventListener("input", () => applyBuffetAutoImage());
+  buffetImageAuto.addEventListener("click", () => applyBuffetAutoImage(true));
 
   buffetForm.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !event.target.matches('input:not([type="file"])')) return;

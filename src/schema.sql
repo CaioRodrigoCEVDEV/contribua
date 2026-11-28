@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS buffet_items (
   table_id    uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
   name        text NOT NULL,
   description text NOT NULL DEFAULT '',
+  -- data URL de upload ou caminho de uma foto automática em /buffet.
   image       text NOT NULL DEFAULT '',
   quantity    integer NOT NULL DEFAULT 1,
   position    integer NOT NULL DEFAULT 0,

@@ -248,9 +248,10 @@
                       <label class="btn btn-sm image-field-pick">Escolher foto
                         <input type="file" id="buffet-image-input" class="sr-only" accept="image/png,image/jpeg,image/webp,image/gif">
                       </label>
+                      <button class="btn btn-sm btn-ghost" type="button" id="buffet-image-auto" hidden>Usar automática</button>
                       <button class="btn btn-sm btn-ghost" type="button" id="buffet-image-remove" hidden>Remover foto</button>
                     </div>
-                    <small>Aparece no card do item no link público.</small>
+                    <small>A foto é escolhida automaticamente pelo nome do item. Troque se quiser.</small>
                   </div>
                 </div>
               </div>
@@ -336,6 +337,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="common.js"></script>
+  <script src="buffet-images.js"></script>
   <script src="crm-send.js"></script>
   <script src="dashboard.js"></script>
 </body>

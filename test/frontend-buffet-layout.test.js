@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..");
+
+function ruleBody(css, selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+  return match ? match[1] : "";
+}
+
+test("tiles do buffet não deixam o nome do grupo extrapolar o card", async () => {
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+
+  const tile = ruleBody(css, ".buffet-group-tile");
+  assert.match(tile, /min-width:\s*0/);
+  assert.match(tile, /display:\s*flex/);
+
+  const copy = ruleBody(css, ".buffet-tile-copy");
+  assert.match(copy, /min-width:\s*0/);
+  assert.match(copy, /flex:\s*1 1 auto/);
+
+  const label = ruleBody(css, ".buffet-tile-label");
+  assert.match(label, /overflow-wrap:\s*anywhere/);
+  assert.match(label, /word-break:\s*break-word/);
+
+  const arrow = ruleBody(css, ".buffet-tile-arrow");
+  assert.match(arrow, /flex-shrink:\s*0/);
+});
+
+test("tiles do buffet viram uma coluna no celular", async () => {
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+
+  assert.match(css, /@media\s*\(max-width:\s*760px\)\s*\{[\s\S]*?\.buffet-tile-label\s*\{[^}]*white-space:\s*normal/);
+  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\.buffet-group-grid\s*\{[^}]*grid-template-columns:\s*1fr/);
+  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\.buffet-group-tile:last-child:nth-child\(odd\)\s*\{[^}]*grid-column:\s*auto/);
+});
+
+test("índice da página do buffet também não estoura no celular", async () => {
+  const css = await readFile(join(root, "public", "buffet-page.css"), "utf8");
+  const js = await readFile(join(root, "public", "buffet-page.js"), "utf8");
+
+  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\.buffet-index\s*\{[^}]*grid-template-columns:\s*1fr/);
+  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\.buffet-index\s+\.buffet-group-tile:last-child:nth-child\(odd\)\s*\{[^}]*grid-column:\s*auto/);
+
+  assert.match(js, /buffet-group-tile/);
+  assert.match(js, /buffet-tile-copy/);
+  assert.match(js, /buffet-tile-label/);
+});
+
+test("nomes longos de itens não vazam dos cards", async () => {
+  const poster = await readFile(join(root, "public", "poster.css"), "utf8");
+  const platform = await readFile(join(root, "public", "platform.css"), "utf8");
+  assert.match(poster, /\.buffet-title-row h3\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.match(platform, /\.buffet-admin-head strong\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});

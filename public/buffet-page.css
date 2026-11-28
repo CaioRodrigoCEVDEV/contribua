@@ -151,6 +151,10 @@
   .buffet-group-head h2 span { width: 32px; height: 32px; border-radius: 10px; font-size: 16px; }
   .buffet-body { padding: 15px 16px 17px; }
 }
+@media (max-width: 560px) {
+  .buffet-index { grid-template-columns: 1fr; }
+  .buffet-index .buffet-group-tile:last-child:nth-child(odd) { grid-column: auto; }
+}
 @media (max-width: 520px) {
   .buffet-hero-copy h1 { font-size: 34px; }
   .buffet-hero-copy p { font-size: 15px; }

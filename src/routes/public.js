@@ -2,7 +2,12 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool, query } from "../db.js";
 import { loadBuffet, buffetSummary } from "../buffet.js";
-import { summarizeTable, withParticipantAmounts } from "../finance.js";
+import {
+  PARTICIPATION_WITHDRAWN,
+  participantDueCents,
+  summarizeTable,
+  withParticipantAmounts
+} from "../finance.js";
 
 const router = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,9 +56,9 @@ function publicShape(table, participants, images = [], buffet = []) {
   };
 }
 
-async function loadParticipants(tableId) {
-  const { rows } = await query(
-    `SELECT id, name, paid, participation_status, note, position
+async function loadParticipants(tableId, runner = query) {
+  const { rows } = await runner(
+    `SELECT id, name, paid, paid_cents, participation_status, note, position
        FROM participants
       WHERE table_id = $1
       ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
@@ -123,6 +128,7 @@ router.get("/:slug/buffet/:itemId/image", async (req, res, next) => {
 });
 
 router.post("/:slug/toggle", async (req, res, next) => {
+  let client;
   try {
     const table = await loadBySlug(req.params.slug);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
@@ -131,18 +137,51 @@ router.post("/:slug/toggle", async (req, res, next) => {
     }
 
     const participantId = String(req.body?.participantId || "");
-    const { rows } = await query(
-      `UPDATE participants
-          SET paid = NOT paid, updated_at = now()
+    if (!UUID_RE.test(participantId)) {
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const { rows: participantRows } = await client.query(
+      `SELECT id, name, paid, paid_cents, participation_status, note, position
+         FROM participants
         WHERE id = $1 AND table_id = $2
-        RETURNING id, name, paid, participation_status, note`,
+        FOR UPDATE`,
       [participantId, table.id]
     );
-    if (!rows[0]) return res.status(404).json({ error: "Participante não encontrado." });
+    const participant = participantRows[0];
+    if (!participant) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+
+    const paid = !participant.paid;
+    let paidCents = null;
+    if (paid) {
+      const participants = await loadParticipants(table.id, client.query.bind(client));
+      const summary = summarizeTable(table, participants);
+      paidCents = participant.participation_status === PARTICIPATION_WITHDRAWN
+        ? Number(table.installment_cents) || 0
+        : participantDueCents(participant, summary);
+    }
+
+    await client.query(
+      `UPDATE participants
+          SET paid = $1, paid_cents = $2, updated_at = now()
+        WHERE id = $3 AND table_id = $4`,
+      [paid, paidCents, participant.id, table.id]
+    );
+    await client.query("COMMIT");
+    client.release();
+    client = null;
 
     res.json({ table: await publicTable(table) });
   } catch (error) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
     next(error);
+  } finally {
+    if (client) client.release();
   }
 });
 

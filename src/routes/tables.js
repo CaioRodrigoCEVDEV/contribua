@@ -6,8 +6,10 @@ import { decryptSecret } from "../crypto.js";
 import { generateWhatsappMessage } from "../openai.js";
 import { loadBuffet, normalizeCategory } from "../buffet.js";
 import {
+  PARTICIPATION_WITHDRAWN,
   isValidParticipationStatus,
   normalizeParticipationStatus,
+  participantDueCents,
   summarizeTable,
   withParticipantAmounts
 } from "../finance.js";
@@ -99,7 +101,7 @@ async function loadManagedTable(tableId, account) {
 
 async function loadParticipants(tableId) {
   const { rows } = await query(
-    `SELECT id, name, paid, participation_status, note, position
+    `SELECT id, name, paid, paid_cents, participation_status, note, position
        FROM participants
       WHERE table_id = $1
       ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
@@ -487,14 +489,38 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
       participationStatus = normalizeParticipationStatus(req.body.participation_status);
     }
 
+    const table = await loadOwned(req.params.id, req.userId);
+    const beforeParticipants = await loadParticipants(existing.table_id);
+
+    /*
+     * Ao marcar como pago, congela o valor da cota daquele momento. Assim, um
+     * participante que já estava com valor recalculado não volta a valer a
+     * parcela original. Desistente que paga entra pelo valor histórico da
+     * parcela, pois não participa da divisão do saldo.
+     */
+    let paidCents = existing.paid_cents ?? null;
+    if (!paid) {
+      paidCents = null;
+    } else if (!existing.paid) {
+      const pricedParticipants = beforeParticipants.map((participant) => (
+        participant.id === existing.id
+          ? { ...participant, participation_status: participationStatus }
+          : participant
+      ));
+      const pricedSummary = summarizeTable(table, pricedParticipants);
+      paidCents = participationStatus === PARTICIPATION_WITHDRAWN
+        ? Number(table.installment_cents) || 0
+        : participantDueCents({ ...existing, participation_status: participationStatus }, pricedSummary);
+    }
+
     const { rows } = await query(
       `UPDATE participants
-          SET name=$1, paid=$2, participation_status=$3, note=$4, updated_at=now()
-        WHERE id=$5
-        RETURNING id, name, paid, participation_status, note, position`,
-      [name, paid, participationStatus, note, existing.id]
+          SET name=$1, paid=$2, paid_cents=$3, participation_status=$4,
+              note=$5, updated_at=now()
+        WHERE id=$6
+        RETURNING id, name, paid, paid_cents, participation_status, note, position`,
+      [name, paid, paidCents, participationStatus, note, existing.id]
     );
-    const table = await loadOwned(req.params.id, req.userId);
     const participants = await loadParticipants(existing.table_id);
     res.json({
       participant: rows[0],

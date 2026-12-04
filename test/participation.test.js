@@ -111,21 +111,63 @@ test("desistentes pagos e pendentes compõem os indicadores corretamente", () =>
   assert.equal(summary.goal_cents, 85000);
 });
 
-test("divisão do saldo fecha exatamente em centavos", () => {
+test("mantém um valor fixo arredondado para cima para todos", () => {
   let participants = makeParticipants();
   participants = withStatus(participants, ["p0", "p13"], PARTICIPATION_WITHDRAWN);
   const summary = summarizeParticipants(participants, { installmentCents: 5000, totalGoalCents: 85000 });
 
   assert.equal(summary.active_pending, 12);
   assert.equal(summary.distribution.length, 12);
-  assert.equal(sumDistribution(summary), 65000);
-  assert.equal(summary.share_base_cents, 5416);
-  assert.equal(summary.share_remainder_cents, 8);
+  assert.equal(summary.per_participant_cents, 5417);
+  assert.equal(summary.share_base_cents, 5417);
+  assert.equal(summary.share_remainder_cents, 0);
+  assert.equal(summary.distribution_total_cents, 65004);
+  assert.equal(summary.rounding_cents, 4);
   assert.deepEqual(
     summary.distribution.map((entry) => entry.amount_cents),
-    [5417, 5417, 5417, 5417, 5417, 5417, 5417, 5417, 5416, 5416, 5416, 5416]
+    Array.from({ length: 12 }, () => 5417)
   );
-  assert.equal(summary.per_participant_cents, 5417);
+  // O saldo real continua sendo 650,00; a arrecadação pode passar 4 centavos.
+  assert.equal(summary.pending_cents, 65000);
+  assert.equal(sumDistribution(summary), 65004);
+});
+
+test("pagamento de cota recalculada congela o valor e não volta à parcela original", () => {
+  let participants = makeParticipants();
+  participants = withStatus(participants, ["p0", "p13"], PARTICIPATION_WITHDRAWN);
+  const before = summarizeParticipants(participants, { installmentCents: 5000, totalGoalCents: 85000 });
+  const targetId = before.distribution[0].id;
+  const dueCents = before.distribution[0].amount_cents;
+  assert.equal(dueCents, 5417);
+
+  participants = participants.map((participant) => (
+    participant.id === targetId
+      ? { ...participant, paid: true, paid_cents: dueCents }
+      : participant
+  ));
+  const after = summarizeParticipants(participants, { installmentCents: 5000, totalGoalCents: 85000 });
+
+  assert.equal(after.received_cents, 25417);
+  assert.equal(after.pending_cents, 59583);
+  assert.equal(after.active_pending, 11);
+  assert.equal(after.per_participant_cents, 5417);
+  assert.equal(after.rounding_cents, 4);
+  assert.equal(sumDistribution(after), 59587);
+  assert.equal(after.per_participant_cents <= before.per_participant_cents, true);
+  assert.equal(participantDueCents(participants.find((p) => p.id === targetId), after), 5417);
+});
+
+test("pagamentos antigos sem valor congelado usam a parcela da tabela", () => {
+  const legacy = summarizeParticipants([
+    { id: "antigo", paid: true, paid_cents: null, participation_status: "active" }
+  ], { installmentCents: 5000, totalGoalCents: 10000 });
+  assert.equal(legacy.received_cents, 5000);
+
+  const frozen = summarizeParticipants([
+    { id: "novo", paid: true, paid_cents: 5417, participation_status: "active" }
+  ], { installmentCents: 5000, totalGoalCents: 10000 });
+  assert.equal(frozen.received_cents, 5417);
+  assert.equal(participantDueCents({ id: "novo", paid: true, paid_cents: 5417 }, frozen), 5417);
 });
 
 test("evento sem ativos pendentes não divide por zero", () => {
@@ -166,7 +208,8 @@ test("eventos antigos sem meta usam o valor original dos cadastrados", () => {
   const after = summarizeParticipants(participants, { installmentCents: 5000, totalGoalCents: 0 });
   assert.equal(after.goal_cents, 85000);
   assert.equal(after.pending_cents, 65000);
-  assert.equal(sumDistribution(after), 65000);
+  assert.equal(after.per_participant_cents, 5417);
+  assert.equal(sumDistribution(after), 65004);
 });
 
 test("status de participação não altera o pagamento", () => {
@@ -182,11 +225,14 @@ test("schema e rotas implementam o status de participação", async () => {
   assert.match(schema, /participation_status text NOT NULL DEFAULT 'active'/);
   assert.match(schema, /ADD COLUMN IF NOT EXISTS participation_status/);
   assert.match(schema, /CHECK \(participation_status IN \('active', 'withdrawn'\)\)/);
+  assert.match(schema, /paid_cents\s+integer/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS paid_cents integer/);
+  assert.match(schema, /SET paid_cents = t\.installment_cents/);
 
   const tables = await readFile(join(root, "src", "routes", "tables.js"), "utf8");
   assert.match(tables, /from "\.\.\/finance\.js"/);
   assert.match(tables, /isValidParticipationStatus/);
-  assert.match(tables, /participation_status=\$3/);
+  assert.match(tables, /paid_cents=\$3, participation_status=\$4/);
   assert.match(tables, /Status de participação inválido/);
   assert.match(tables, /summarizeTable/);
   assert.match(tables, /CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END/);
@@ -341,9 +387,10 @@ test("rotas reais: desistência, reativação, pagamento e página pública", { 
     assert.equal(summary.active_pending, 12);
     assert.equal(summary.received_cents, 20000);
     assert.equal(summary.pending_cents, 65000);
-    assert.equal(summary.distribution.reduce((sum, item) => sum + item.amount_cents, 0), 65000);
-    assert.equal(summary.distribution.filter((item) => item.amount_cents === 5417).length, 8);
-    assert.equal(summary.distribution.filter((item) => item.amount_cents === 5416).length, 4);
+    assert.equal(summary.per_participant_cents, 5417);
+    assert.equal(summary.distribution.reduce((sum, item) => sum + item.amount_cents, 0), 65004);
+    assert.equal(summary.distribution.filter((item) => item.amount_cents === 5417).length, 12);
+    assert.equal(summary.distribution.filter((item) => item.amount_cents === 5416).length, 0);
 
     const publicPage = await jsonRequest(`${testServer.base}/api/public/${table.slug}`);
     assert.equal(publicPage.status, 200);
@@ -354,6 +401,23 @@ test("rotas reais: desistência, reativação, pagamento e página pública", { 
     assert.equal(publicPage.data.table.summary.active, 15);
     assert.equal(publicPage.data.table.summary.withdrawn, 2);
 
+    // Marca como pago um participante cuja cota já foi recalculada. O valor
+    // recebido sobe pela cota recalculada (54,17), não pela parcela original.
+    const recalculated = publicPage.data.table.participants.find(
+      (p) => p.participation_status === "active" && !p.paid && p.due_cents === 5417
+    );
+    assert.ok(recalculated);
+    const markRecalculatedPaid = await jsonRequest(
+      `${testServer.base}/api/tables/${table.id}/participants/${recalculated.id}`,
+      { method: "PUT", headers, body: JSON.stringify({ paid: true }) }
+    );
+    assert.equal(markRecalculatedPaid.status, 200);
+    assert.equal(markRecalculatedPaid.data.participant.paid, true);
+    assert.equal(markRecalculatedPaid.data.participant.paid_cents, 5417);
+    assert.equal(markRecalculatedPaid.data.summary.received_cents, 25417);
+    assert.equal(markRecalculatedPaid.data.summary.pending_cents, 59583);
+    assert.equal(markRecalculatedPaid.data.summary.active_pending, 11);
+
     const reactivate = await jsonRequest(`${testServer.base}/api/tables/${table.id}/participants/${pendingWithdrawn.id}`, {
       method: "PUT",
       headers,
@@ -362,8 +426,27 @@ test("rotas reais: desistência, reativação, pagamento e página pública", { 
     assert.equal(reactivate.status, 200);
     assert.equal(reactivate.data.participant.participation_status, "active");
     assert.equal(reactivate.data.participant.paid, false);
-    assert.equal(reactivate.data.summary.active_pending, 13);
-    assert.equal(reactivate.data.summary.pending_cents, 65000);
+    assert.equal(reactivate.data.summary.active_pending, 12);
+    assert.equal(reactivate.data.summary.received_cents, 25417);
+    assert.equal(reactivate.data.summary.pending_cents, 59583);
+
+    // O mesmo congelamento vale para o link público.
+    const publicBeforeToggle = await jsonRequest(`${testServer.base}/api/public/${table.slug}`);
+    const publicTarget = publicBeforeToggle.data.table.participants.find(
+      (p) => p.participation_status === "active" && !p.paid
+    );
+    assert.ok(publicTarget);
+    const toggle = await jsonRequest(`${testServer.base}/api/public/${table.slug}/toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ participantId: publicTarget.id })
+    });
+    assert.equal(toggle.status, 200);
+    const toggledRow = toggle.data.table.participants.find((p) => p.id === publicTarget.id);
+    assert.equal(toggledRow.paid, true);
+    assert.equal(toggledRow.due_cents, publicTarget.due_cents);
+    assert.equal(toggle.data.table.summary.received_cents, 25417 + publicTarget.due_cents);
+    assert.equal(toggle.data.table.summary.pending_cents, 59583 - publicTarget.due_cents);
 
     const invalid = await jsonRequest(`${testServer.base}/api/tables/${table.id}/participants/${pendingWithdrawn.id}`, {
       method: "PUT",

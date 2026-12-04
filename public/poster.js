@@ -37,11 +37,9 @@
     // O alvo é a meta do evento (ou o valor original de todos os cadastrados,
     // em eventos antigos sem meta). Desistências não reduzem esse total.
     const totalCents = summary.goal_cents || participants.length * cents;
-    const individualLabel = !summary.has_active_pending
-      ? App.money(0)
-      : summary.share_remainder_cents > 0
-        ? `${App.money(summary.share_base_cents)} a ${App.money(summary.per_participant_cents)}`
-        : App.money(summary.per_participant_cents);
+    const individualLabel = App.money(
+      summary.has_active_pending ? summary.per_participant_cents : 0
+    );
 
     document.title = `${table.title} — pagamentos`;
     setText("poster-title", table.title);

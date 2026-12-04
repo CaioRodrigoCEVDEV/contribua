@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS participants (
   table_id             uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
   name                 text NOT NULL,
   paid                 boolean NOT NULL DEFAULT false,
+  paid_cents           integer,
   participation_status text NOT NULL DEFAULT 'active',
   note                 text NOT NULL DEFAULT '',
   position             integer NOT NULL DEFAULT 0,
@@ -55,6 +56,20 @@ CREATE TABLE IF NOT EXISTS participants (
 ALTER TABLE participants
   ADD COLUMN IF NOT EXISTS participation_status text NOT NULL DEFAULT 'active';
 
+-- Valor efetivo do pagamento. Congela a cota recalculada quando o participante
+-- é marcado como pago, para que uma nova divisão não o devolva à parcela
+-- original. Registros antigos pagos são migrados com o valor da parcela atual,
+-- preservando exatamente o total recebido que o sistema já mostrava.
+ALTER TABLE participants
+  ADD COLUMN IF NOT EXISTS paid_cents integer;
+
+UPDATE participants p
+   SET paid_cents = t.installment_cents
+  FROM payment_tables t
+ WHERE p.table_id = t.id
+   AND p.paid
+   AND p.paid_cents IS NULL;
+
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -65,6 +80,19 @@ BEGIN
     ALTER TABLE participants
       ADD CONSTRAINT participants_participation_status_check
       CHECK (participation_status IN ('active', 'withdrawn'));
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'participants_paid_cents_check'
+       AND conrelid = 'participants'::regclass
+  ) THEN
+    ALTER TABLE participants
+      ADD CONSTRAINT participants_paid_cents_check
+      CHECK (paid_cents IS NULL OR paid_cents >= 0);
   END IF;
 END $$;
 

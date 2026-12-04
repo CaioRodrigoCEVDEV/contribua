@@ -1208,11 +1208,9 @@
     financeWithdrawn.textContent = summary.withdrawn;
     financeReceived.textContent = App.money(summary.received_cents);
     financePending.textContent = App.money(summary.pending_cents);
-    financePerPerson.textContent = !summary.has_active_pending
-      ? "—"
-      : summary.share_remainder_cents > 0
-        ? `${App.money(summary.share_base_cents)} a ${App.money(summary.per_participant_cents)}`
-        : App.money(summary.per_participant_cents);
+    financePerPerson.textContent = summary.has_active_pending
+      ? App.money(summary.per_participant_cents)
+      : "—";
   }
 
   function updateParticipantsMeta() {

@@ -70,10 +70,13 @@
     const activePending = activePendingList.length;
     const installment = table.installment_cents;
     const goal = table.total_goal_cents > 0 ? table.total_goal_cents : total * installment;
-    const received = paidAll * installment;
+    const received = list.reduce((sum, participant) => {
+      if (!participant.paid) return sum;
+      const stored = participant.paid_cents;
+      return sum + (stored === null || stored === undefined ? installment : stored);
+    }, 0);
     const pendingCents = Math.max(0, goal - received);
-    const base = activePending > 0 ? Math.floor(pendingCents / activePending) : 0;
-    const remainder = activePending > 0 ? pendingCents % activePending : 0;
+    const perParticipant = activePending > 0 ? Math.ceil(pendingCents / activePending) : 0;
     return {
       total,
       active,
@@ -93,12 +96,14 @@
       surplus_cents: Math.max(0, received - goal),
       has_active_pending: activePending > 0,
       is_complete: total > 0 && activePending === 0 && pendingCents === 0,
-      share_base_cents: base,
-      share_remainder_cents: remainder,
-      per_participant_cents: activePending > 0 ? base + (remainder > 0 ? 1 : 0) : 0,
-      distribution: activePendingList.map((p, index) => ({
+      share_base_cents: perParticipant,
+      share_remainder_cents: 0,
+      per_participant_cents: perParticipant,
+      distribution_total_cents: perParticipant * activePending,
+      rounding_cents: perParticipant * activePending - pendingCents,
+      distribution: activePendingList.map((p) => ({
         id: p.id,
-        amount_cents: base + (index < remainder ? 1 : 0)
+        amount_cents: perParticipant
       }))
     };
   }

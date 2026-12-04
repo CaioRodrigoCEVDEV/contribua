@@ -129,9 +129,9 @@ export function buildParticipantsMessage(data = {}, phrase = "") {
   const lines = [
     opening,
     "",
-    `PIX: ${data.pixKey || "-"}`,
-    "",
-    `Recebedor: ${data.pixName || "-"}`
+    `🤑 PIX — ${data.pixName || "-"}`,
+    `🔑 ${data.pixKey || "-"}`,
+    `💵 ${brl(data.installmentCents || 0)}`
   ];
   if (data.link) lines.push("", PARTICIPANTS_LINK_LABEL, data.link);
   return lines.join("\n");

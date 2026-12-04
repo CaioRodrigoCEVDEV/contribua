@@ -189,8 +189,7 @@ test("monta a mensagem Participantes com PIX, recebedor e link reais", () => {
   );
 
   assert.match(message, /^Pessoal, duas pessoas desistiram e atualizamos a divisão dos valores\./);
-  assert.match(message, /\n\nPIX: 084\.165\.811-00\n\n/);
-  assert.match(message, /Recebedor: Júlia/);
+  assert.match(message, /\n\n🤑 PIX — Júlia\n🔑 084\.165\.811-00\n💵 R\$\s53,13\n\n/);
   assert.match(message, /Acompanhe as atualizações:\nhttps:\/\/contribua\.example\.com\/t\/espaco-mirante/);
   assert.doesNotMatch(message, /Falta arrecadar|Valor total|por pessoa/);
 
@@ -204,8 +203,9 @@ test("não inventa PIX, recebedor ou link ausentes na mensagem Participantes", (
     "Pessoal, a lista de participantes foi atualizada."
   );
 
-  assert.match(message, /PIX: -/);
-  assert.match(message, /Recebedor: -/);
+  assert.match(message, /🤑 PIX — -/);
+  assert.match(message, /🔑 -/);
+  assert.match(message, /💵 R\$\s53,13/);
   assert.doesNotMatch(message, /https?:\/\//i);
 });
 
@@ -245,9 +245,9 @@ test("gera frase de Participantes pela IA e adiciona os dados do sistema", async
     [
       "Pessoal, temos três novos participantes na lista do evento!",
       "",
-      "PIX: 084.165.811-00",
-      "",
-      "Recebedor: Júlia",
+      "🤑 PIX — Júlia",
+      "🔑 084.165.811-00",
+      "💵 R$\u00a053,13",
       "",
       "Acompanhe as atualizações:",
       "https://contribua.example.com/t/espaco-mirante"
@@ -294,7 +294,7 @@ test("usa frase genérica quando a IA não responde ou tenta incluir PIX", async
   const generic = /^Pessoal, tivemos algumas atualizações na lista de participantes\./;
   assert.match(withoutResponse, generic);
   assert.match(withInventedPix, generic);
-  assert.match(withInventedPix, /PIX: 084\.165\.811-00/);
-  assert.doesNotMatch(withInventedPix, /PIX: 12345/);
+  assert.match(withInventedPix, /🤑 PIX — Júlia\n🔑 084\.165\.811-00/);
+  assert.doesNotMatch(withInventedPix, /12345/);
   assert.match(requestBodies[0].messages[1].content, /não informou um contexto adicional/);
 });

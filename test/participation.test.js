@@ -273,6 +273,8 @@ test("painel e página pública exibem participação e resumo financeiro", asyn
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
   assert.match(css, /\.participation-badge\.active/);
   assert.match(css, /\.participation-badge\.withdrawn/);
+  assert.match(css, /\.per-person strong\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(css, /\.per-person strong\s*\{[^}]*flex-shrink:\s*0/);
 
   const platform = await readFile(join(root, "public", "platform.css"), "utf8");
   assert.match(platform, /\.participation-toggle/);

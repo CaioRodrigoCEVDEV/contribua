@@ -84,6 +84,8 @@ const COMPLETE_STYLES = [
 
 const UPDATE_LINK_LABEL = "📲 Acompanhe a lista e veja quem já pagou:";
 const COMPLETE_LINK_LABEL = "📲 Confira a lista e veja o resultado:";
+const PARTICIPANTS_LINK_LABEL = "Acompanhe as atualizações:";
+const DEFAULT_PARTICIPANTS_PHRASE = "Pessoal, tivemos algumas atualizações na lista de participantes.";
 
 const PERIOD_GREETINGS = {
   manha: "Bom dia, pessoal! ☀️",
@@ -116,6 +118,23 @@ function pickStyle(styles, variant) {
 
 function eventName(data) {
   return [data.title, data.subtitle].filter(Boolean).join(" — ") || "nossa contribuição";
+}
+
+/*
+ * Mensagem do tipo "Participantes": a IA cria apenas a frase de abertura.
+ * PIX, recebedor e link são sempre montados aqui com os dados reais do evento.
+ */
+export function buildParticipantsMessage(data = {}, phrase = "") {
+  const opening = String(phrase || "").trim() || DEFAULT_PARTICIPANTS_PHRASE;
+  const lines = [
+    opening,
+    "",
+    `PIX: ${data.pixKey || "-"}`,
+    "",
+    `Recebedor: ${data.pixName || "-"}`
+  ];
+  if (data.link) lines.push("", PARTICIPANTS_LINK_LABEL, data.link);
+  return lines.join("\n");
 }
 
 export function isContributionComplete(data) {
@@ -207,6 +226,7 @@ function buildShortDraft(data, style, greeting) {
 
 function buildDraftForStyle(data, style, options = {}) {
   const greeting = PERIOD_GREETINGS[options.period] || style.greeting;
+  if (options.type === "participantes") return buildParticipantsMessage(data);
   if (options.type === "curta") return buildShortDraft(data, style, greeting);
   if (isContributionComplete(data)) return buildCompleteDraft(data, style, greeting);
   return buildUpdateDraft(data, style, greeting);
@@ -297,22 +317,57 @@ function buildUserPrompt(data, draft, style, context, options = {}) {
 }
 
 export const MESSAGE_PERIODS = ["auto", "manha", "tarde", "noite"];
-export const MESSAGE_TYPES = ["padrao", "aviso", "atualizacao", "curta"];
+export const MESSAGE_TYPES = ["padrao", "aviso", "atualizacao", "curta", "participantes"];
 
 function normalizeOption(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
 
-export async function generateWhatsappMessage({ apiKey, baseUrl, model, data, variant, context, period, type }) {
-  if (!apiKey) throw new Error("API key não configurada.");
+function buildParticipantsSystemPrompt(data) {
+  return [
+    "Você escreve uma única frase curta para um grupo de WhatsApp, em português do Brasil.",
+    `Evento: ${eventName(data)}.`,
+    "Objetivo: comunicar uma atualização sobre a lista de participantes do evento.",
+    "",
+    "Regras obrigatórias:",
+    "- Responda somente com uma frase curta, em uma única linha.",
+    "- Use apenas as informações do contexto fornecido; não invente nomes, quantidades, pagamentos, desistências ou qualquer outro fato.",
+    "- Se não houver contexto, escreva uma frase genérica sobre a lista de participantes ter sido atualizada.",
+    "- Pode começar com \"Pessoal,\" mas sem saudações longas.",
+    "- Não inclua PIX, valores, links, listas, emojis numéricos ou explicações.",
+    "- Não use markdown, aspas ou rótulos."
+  ].join("\n");
+}
 
-  const cleanContext = String(context || "").trim().slice(0, 500);
-  const selectedPeriod = normalizeOption(period, MESSAGE_PERIODS, "auto");
-  const selectedType = normalizeOption(type, MESSAGE_TYPES, "padrao");
-  const complete = isContributionComplete(data);
-  const style = pickStyle(complete ? COMPLETE_STYLES : UPDATE_STYLES, variant);
-  const draft = buildDraftForStyle(data, style, { period: selectedPeriod, type: selectedType });
-  const linkLabel = complete ? COMPLETE_LINK_LABEL : UPDATE_LINK_LABEL;
+function buildParticipantsUserPrompt(data, context) {
+  const lines = [`Evento: ${eventName(data)}.`];
+  if (context) {
+    lines.push("", "Contexto informado pelo usuário:", '"""', context, '"""');
+  } else {
+    lines.push("", "O usuário não informou um contexto adicional. Escreva uma frase genérica de atualização da lista de participantes.");
+  }
+  return lines.join("\n");
+}
+
+function cleanParticipantsPhrase(value) {
+  const text = String(value || "")
+    .trim()
+    .replace(/^```[a-z]*\n?/i, "")
+    .replace(/```$/, "")
+    .trim();
+  const firstLine = text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || "";
+  const cleaned = firstLine
+    .replace(/\*\*/g, "")
+    .replace(/^#+\s*/, "")
+    .replace(/^["“”']+|["“”']+$/g, "")
+    .trim();
+  if (!cleaned) return "";
+  if (/https?:\/\//i.test(cleaned)) return "";
+  if (/\bPIX\b/i.test(cleaned) || /\bRecebedor\b/i.test(cleaned)) return "";
+  return cleaned.slice(0, 240);
+}
+
+async function requestChatCompletion({ apiKey, baseUrl, model, messages }) {
   const url = `${(baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "")}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45000);
@@ -326,13 +381,7 @@ export async function generateWhatsappMessage({ apiKey, baseUrl, model, data, va
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`
       },
-      body: JSON.stringify({
-        model: model || "gpt-5.6-luna",
-        messages: [
-          { role: "system", content: buildSystemPrompt(data, style, { period: selectedPeriod, type: selectedType }) },
-          { role: "user", content: buildUserPrompt(data, draft, style, cleanContext, { period: selectedPeriod, type: selectedType }) }
-        ]
-      })
+      body: JSON.stringify({ model: model || "gpt-5.6-luna", messages })
     });
   } catch (error) {
     const reason = error?.name === "AbortError"
@@ -355,7 +404,54 @@ export async function generateWhatsappMessage({ apiKey, baseUrl, model, data, va
     throw new Error(`Falha ao gerar a mensagem (${response.status}). ${detail}`);
   }
 
-  const json = await response.json();
+  return response.json();
+}
+
+async function generateParticipantsMessage({ apiKey, baseUrl, model, data, context }) {
+  const json = await requestChatCompletion({
+    apiKey,
+    baseUrl,
+    model,
+    messages: [
+      { role: "system", content: buildParticipantsSystemPrompt(data) },
+      { role: "user", content: buildParticipantsUserPrompt(data, context) }
+    ]
+  });
+  const phrase = cleanParticipantsPhrase(json?.choices?.[0]?.message?.content);
+  return buildParticipantsMessage(data, phrase || DEFAULT_PARTICIPANTS_PHRASE);
+}
+
+export async function generateWhatsappMessage({ apiKey, baseUrl, model, data, variant, context, period, type }) {
+  if (!apiKey) throw new Error("API key não configurada.");
+
+  const cleanContext = String(context || "").trim().slice(0, 500);
+  const selectedPeriod = normalizeOption(period, MESSAGE_PERIODS, "auto");
+  const selectedType = normalizeOption(type, MESSAGE_TYPES, "padrao");
+
+  if (selectedType === "participantes") {
+    return generateParticipantsMessage({
+      apiKey,
+      baseUrl,
+      model,
+      data,
+      context: cleanContext
+    });
+  }
+
+  const complete = isContributionComplete(data);
+  const style = pickStyle(complete ? COMPLETE_STYLES : UPDATE_STYLES, variant);
+  const draft = buildDraftForStyle(data, style, { period: selectedPeriod, type: selectedType });
+  const linkLabel = complete ? COMPLETE_LINK_LABEL : UPDATE_LINK_LABEL;
+
+  const json = await requestChatCompletion({
+    apiKey,
+    baseUrl,
+    model,
+    messages: [
+      { role: "system", content: buildSystemPrompt(data, style, { period: selectedPeriod, type: selectedType }) },
+      { role: "user", content: buildUserPrompt(data, draft, style, cleanContext, { period: selectedPeriod, type: selectedType }) }
+    ]
+  });
   const raw = json?.choices?.[0]?.message?.content;
   if (!raw) return withLink(draft, data.link, linkLabel);
 

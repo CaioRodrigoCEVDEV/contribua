@@ -369,7 +369,8 @@ router.post("/:id/message", requireOwner, async (req, res, next) => {
 
     const participants = await loadParticipants(table.id);
     const summary = summarizeTable(table, participants);
-    const complete = summary.is_complete;
+    const isParticipantsMessage = String(req.body?.type || "").trim().toLowerCase() === "participantes";
+    const complete = !isParticipantsMessage && summary.is_complete;
     const installmentCents = summary.has_active_pending
       ? summary.per_participant_cents
       : table.installment_cents;

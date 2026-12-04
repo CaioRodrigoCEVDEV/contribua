@@ -465,7 +465,8 @@
     { key: "padrao", label: "Padrão" },
     { key: "aviso", label: "Aviso" },
     { key: "atualizacao", label: "Atualização" },
-    { key: "curta", label: "Curta" }
+    { key: "curta", label: "Curta" },
+    { key: "participantes", label: "Participantes" }
   ];
 
   function presetChips(group, options, selected) {
@@ -474,6 +475,24 @@
         data-preset="${group}" data-value="${option.key}" aria-pressed="${option.key === selected}">
         ${option.label}
       </button>`).join("");
+  }
+
+  /*
+   * A mensagem de participantes não usa período. Ao escolher esse tipo,
+   * deixamos as opções de período desabilitadas e voltamos para "Automático".
+   */
+  function syncParticipantsPeriod(modal, state) {
+    const disabled = state.type === "participantes";
+    if (disabled) state.period = "auto";
+    modal.querySelectorAll('[data-preset="period"]').forEach((chip) => {
+      chip.disabled = disabled;
+      chip.classList.toggle("is-disabled", disabled);
+      if (disabled) {
+        const active = chip.dataset.value === "auto";
+        chip.classList.toggle("is-active", active);
+        chip.setAttribute("aria-pressed", String(active));
+      }
+    });
   }
 
   function openMessageModal(id) {
@@ -515,8 +534,10 @@
           item.classList.toggle("is-active", active);
           item.setAttribute("aria-pressed", String(active));
         });
+        if (group === "type") syncParticipantsPeriod(modal, state);
       });
     });
+    syncParticipantsPeriod(modal, state);
     modal.querySelector('[data-role="close"]').addEventListener("click", () => overlay.remove());
     const generateButton = modal.querySelector('[data-role="generate"]');
     generateButton.addEventListener("click", async () => {

@@ -531,6 +531,8 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .preset-chip:active { transform: scale(.97); }
 .preset-chip.is-active { background: var(--mint); border-color: var(--green-dark); color: var(--green-dark); }
+.preset-chip:disabled,
+.preset-chip.is-disabled { opacity: .45; cursor: not-allowed; filter: none; transform: none; }
 .preset-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px #00c98933; }
 .message-status { margin: -4px 0 14px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .message-status[hidden] { display: none; }

@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDraft, generateWhatsappMessage, isContributionComplete } from "../src/openai.js";
+import {
+  MESSAGE_TYPES,
+  buildDraft,
+  buildParticipantsMessage,
+  generateWhatsappMessage,
+  isContributionComplete
+} from "../src/openai.js";
 
 function baseData(overrides = {}) {
   return {
@@ -170,4 +176,125 @@ test("gera mensagem de finalização quando todos já pagaram", () => {
     assert.doesNotMatch(message, /Quem ainda não pagou/);
     assert.doesNotMatch(message, /PIX —/);
   }
+});
+
+test("inclui o tipo Participantes sem remover os tipos existentes", () => {
+  assert.deepEqual(MESSAGE_TYPES, ["padrao", "aviso", "atualizacao", "curta", "participantes"]);
+});
+
+test("monta a mensagem Participantes com PIX, recebedor e link reais", () => {
+  const message = buildParticipantsMessage(
+    baseData(),
+    "Pessoal, duas pessoas desistiram e atualizamos a divisão dos valores."
+  );
+
+  assert.match(message, /^Pessoal, duas pessoas desistiram e atualizamos a divisão dos valores\./);
+  assert.match(message, /\n\nPIX: 084\.165\.811-00\n\n/);
+  assert.match(message, /Recebedor: Júlia/);
+  assert.match(message, /Acompanhe as atualizações:\nhttps:\/\/contribua\.example\.com\/t\/espaco-mirante/);
+  assert.doesNotMatch(message, /Falta arrecadar|Valor total|por pessoa/);
+
+  const generic = buildDraft(baseData(), "classica", { type: "participantes" });
+  assert.match(generic, /^Pessoal, tivemos algumas atualizações na lista de participantes\./);
+});
+
+test("não inventa PIX, recebedor ou link ausentes na mensagem Participantes", () => {
+  const message = buildParticipantsMessage(
+    baseData({ pixKey: "", pixName: "", link: "" }),
+    "Pessoal, a lista de participantes foi atualizada."
+  );
+
+  assert.match(message, /PIX: -/);
+  assert.match(message, /Recebedor: -/);
+  assert.doesNotMatch(message, /https?:\/\//i);
+});
+
+test("gera frase de Participantes pela IA e adiciona os dados do sistema", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody = null;
+  globalThis.fetch = async (url, options) => {
+    requestBody = JSON.parse(options.body);
+    return new Response(
+      JSON.stringify({
+        choices: [
+          { message: { content: "Pessoal, temos três novos participantes na lista do evento!" } }
+        ]
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  let message;
+  try {
+    message = await generateWhatsappMessage({
+      apiKey: "test-key",
+      baseUrl: "https://8.8.8.8/v1",
+      model: "test-model",
+      data: baseData(),
+      variant: "classica",
+      period: "noite",
+      type: "participantes",
+      context: "Entraram três novos participantes."
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(
+    message,
+    [
+      "Pessoal, temos três novos participantes na lista do evento!",
+      "",
+      "PIX: 084.165.811-00",
+      "",
+      "Recebedor: Júlia",
+      "",
+      "Acompanhe as atualizações:",
+      "https://contribua.example.com/t/espaco-mirante"
+    ].join("\n")
+  );
+  assert.match(requestBody.messages[0].content, /lista de participantes/);
+  assert.doesNotMatch(requestBody.messages[0].content, /saudação de boa noite/);
+  assert.match(requestBody.messages[1].content, /Entraram três novos participantes/);
+  assert.doesNotMatch(message, /Boa noite/);
+});
+
+test("usa frase genérica quando a IA não responde ou tenta incluir PIX", async () => {
+  const originalFetch = globalThis.fetch;
+  const responses = ["", "Pessoal, segue o PIX: 12345"];
+  const requestBodies = [];
+  let index = 0;
+  globalThis.fetch = async (url, options) => {
+    requestBodies.push(JSON.parse(options.body));
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: responses[index++] } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  let withoutResponse;
+  let withInventedPix;
+  try {
+    withoutResponse = await generateWhatsappMessage({
+      apiKey: "test-key",
+      baseUrl: "https://8.8.8.8/v1",
+      data: baseData(),
+      type: "participantes"
+    });
+    withInventedPix = await generateWhatsappMessage({
+      apiKey: "test-key",
+      baseUrl: "https://8.8.8.8/v1",
+      data: baseData(),
+      type: "participantes"
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const generic = /^Pessoal, tivemos algumas atualizações na lista de participantes\./;
+  assert.match(withoutResponse, generic);
+  assert.match(withInventedPix, generic);
+  assert.match(withInventedPix, /PIX: 084\.165\.811-00/);
+  assert.doesNotMatch(withInventedPix, /PIX: 12345/);
+  assert.match(requestBodies[0].messages[1].content, /não informou um contexto adicional/);
 });

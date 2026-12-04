@@ -27,6 +27,10 @@ test("mantém o botão e o fluxo original de envio pelo WhatsApp", async () => {
   assert.match(dashboard, /"Aviso"/);
   assert.match(dashboard, /"Atualização"/);
   assert.match(dashboard, /"Curta"/);
+  assert.match(dashboard, /key: "participantes", label: "Participantes"/);
+  assert.match(dashboard, /function syncParticipantsPeriod/);
+  assert.match(dashboard, /state\.type === "participantes"/);
+  assert.match(dashboard, /chip\.disabled = disabled/);
   assert.match(dashboard, /period: state\.period/);
   assert.match(dashboard, /type: state\.type/);
   assert.doesNotMatch(dashboard, /if \(event\.target === overlay\) overlay\.remove\(\)/);

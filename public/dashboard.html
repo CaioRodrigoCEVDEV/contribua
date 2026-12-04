@@ -178,9 +178,17 @@
                 <div id="block-manage" hidden>
                   <div class="participants">
                     <div class="participants-head" aria-hidden="true">
-                      <span>#</span><span>Nome</span><span>Observação</span><span>Pago</span><span></span>
+                      <span>#</span><span>Nome</span><span>Observação</span><span>Pago</span><span>Participação</span><span></span>
                     </div>
                     <div class="participants-list" id="participants-list"></div>
+                  </div>
+                  <div class="finance-summary" id="finance-summary" aria-live="polite">
+                    <div class="finance-metric"><span>Cadastrados</span><strong id="finance-total">0</strong></div>
+                    <div class="finance-metric"><span>Ativos</span><strong id="finance-active">0</strong></div>
+                    <div class="finance-metric"><span>Desistentes</span><strong id="finance-withdrawn">0</strong></div>
+                    <div class="finance-metric"><span>Recebido</span><strong id="finance-received">R$ 0,00</strong></div>
+                    <div class="finance-metric"><span>Pendente</span><strong id="finance-pending">R$ 0,00</strong></div>
+                    <div class="finance-metric finance-metric-wide"><span>Valor por ativo pendente</span><strong id="finance-per-person">R$ 0,00</strong></div>
                   </div>
                   <div class="add-row">
                     <input type="text" id="new-participant" placeholder="Nome do participante" aria-label="Nome do novo participante">

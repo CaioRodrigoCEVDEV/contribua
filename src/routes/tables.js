@@ -5,6 +5,12 @@ import { uniqueSlug } from "../slug.js";
 import { decryptSecret } from "../crypto.js";
 import { generateWhatsappMessage } from "../openai.js";
 import { loadBuffet, normalizeCategory } from "../buffet.js";
+import {
+  isValidParticipationStatus,
+  normalizeParticipationStatus,
+  summarizeTable,
+  withParticipantAmounts
+} from "../finance.js";
 
 const router = Router();
 router.use(requireAuth, accountLoader(query));
@@ -93,10 +99,32 @@ async function loadManagedTable(tableId, account) {
 
 async function loadParticipants(tableId) {
   const { rows } = await query(
-    "SELECT id, name, paid, note, position FROM participants WHERE table_id = $1 ORDER BY position, name",
+    `SELECT id, name, paid, participation_status, note, position
+       FROM participants
+      WHERE table_id = $1
+      ORDER BY position, name`,
     [tableId]
   );
   return rows;
+}
+
+/*
+ * Mantém o formato antigo da tabela e acrescenta o resumo financeiro
+ * recalculado, para que painel e link público não precisem refazer a conta.
+ */
+function withSummary(table, participants) {
+  const summary = summarizeTable(table, participants);
+  return {
+    ...withStats(table),
+    total_participants: summary.total,
+    paid_participants: summary.paid_all,
+    active_participants: summary.active,
+    withdrawn_participants: summary.withdrawn,
+    active_paid_participants: summary.active_paid,
+    active_pending_participants: summary.active_pending,
+    participants: withParticipantAmounts(participants, summary),
+    summary
+  };
 }
 
 async function loadImages(table) {
@@ -126,6 +154,10 @@ function withStats(row) {
     visits: Number(row.visits ?? 0),
     total_participants: Number(row.total_participants ?? 0),
     paid_participants: Number(row.paid_participants ?? 0),
+    active_participants: Number(row.active_participants ?? 0),
+    withdrawn_participants: Number(row.withdrawn_participants ?? 0),
+    active_paid_participants: Number(row.active_paid_participants ?? 0),
+    active_pending_participants: Number(row.active_pending_participants ?? 0),
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -151,7 +183,11 @@ router.get("/", async (req, res, next) => {
     const { rows } = await query(
       `SELECT t.*,
               COUNT(p.id) AS total_participants,
-              COUNT(p.id) FILTER (WHERE p.paid) AS paid_participants
+              COUNT(p.id) FILTER (WHERE p.paid) AS paid_participants,
+              COUNT(p.id) FILTER (WHERE p.participation_status = 'active') AS active_participants,
+              COUNT(p.id) FILTER (WHERE p.participation_status = 'withdrawn') AS withdrawn_participants,
+              COUNT(p.id) FILTER (WHERE p.participation_status = 'active' AND p.paid) AS active_paid_participants,
+              COUNT(p.id) FILTER (WHERE p.participation_status = 'active' AND NOT p.paid) AS active_pending_participants
          FROM payment_tables t
          LEFT JOIN participants p ON p.table_id = t.id
         WHERE t.user_id = $1
@@ -200,7 +236,8 @@ router.post("/", requireOwner, async (req, res, next) => {
     }
 
     await client.query("COMMIT");
-    res.status(201).json({ table: { ...withStats(table), participants: await loadParticipants(table.id) } });
+    const participants = await loadParticipants(table.id);
+    res.status(201).json({ table: withSummary(table, participants) });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     next(error);
@@ -255,7 +292,8 @@ router.post("/:id/duplicate", requireOwner, async (req, res, next) => {
     );
 
     await client.query("COMMIT");
-    res.status(201).json({ table: { ...withStats(table), participants: await loadParticipants(table.id) } });
+    const participants = await loadParticipants(table.id);
+    res.status(201).json({ table: withSummary(table, participants) });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     next(error);
@@ -268,10 +306,10 @@ router.get("/:id", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    const participants = await loadParticipants(table.id);
     res.json({
       table: {
-        ...withStats(table),
-        participants: await loadParticipants(table.id),
+        ...withSummary(table, participants),
         images: await loadImages(table),
         buffet: await loadBuffet(table)
       }
@@ -304,7 +342,8 @@ router.put("/:id", requireOwner, async (req, res, next) => {
         fields.allow_public_edit, req.params.id, req.userId
       ]
     );
-    res.json({ table: { ...withStats(rows[0]), participants: await loadParticipants(req.params.id) } });
+    const participants = await loadParticipants(req.params.id);
+    res.json({ table: withSummary(rows[0], participants) });
   } catch (error) {
     next(error);
   }
@@ -326,9 +365,11 @@ router.post("/:id/message", requireOwner, async (req, res, next) => {
     }
 
     const participants = await loadParticipants(table.id);
-    const total = participants.length;
-    const paid = participants.filter((p) => p.paid).length;
-    const complete = total > 0 && paid === total;
+    const summary = summarizeTable(table, participants);
+    const complete = summary.is_complete;
+    const installmentCents = summary.has_active_pending
+      ? summary.per_participant_cents
+      : table.installment_cents;
 
     const context = String(req.body?.context || "").trim().slice(0, 500);
     const requestedOrigin = String(req.body?.origin || "").trim().replace(/\/+$/, "");
@@ -349,15 +390,15 @@ router.post("/:id/message", requireOwner, async (req, res, next) => {
           subtitle: table.subtitle,
           installmentLabel: table.installment_label,
           installmentDue: table.installment_due,
-          installmentCents: table.installment_cents,
-          totalGoalCents: table.total_goal_cents,
+          installmentCents,
+          totalGoalCents: summary.goal_cents,
           pixName: table.pix_name,
           pixKey: table.pix_key,
-          totalParticipants: total,
-          paidParticipants: paid,
-          pendingParticipants: total - paid,
-          receivedCents: paid * table.installment_cents,
-          pendingCents: (total - paid) * table.installment_cents,
+          totalParticipants: summary.active,
+          paidParticipants: summary.active_paid,
+          pendingParticipants: summary.active_pending,
+          receivedCents: summary.received_cents,
+          pendingCents: summary.pending_cents,
           link
         },
         variant: req.body?.variant,
@@ -401,10 +442,16 @@ router.post("/:id/participants", requireOwner, async (req, res, next) => {
       [table.id]
     );
     const { rows } = await query(
-      "INSERT INTO participants (table_id, name, position) VALUES ($1, $2, $3) RETURNING id, name, paid, note, position",
+      `INSERT INTO participants (table_id, name, position)
+       VALUES ($1, $2, $3)
+       RETURNING id, name, paid, participation_status, note, position`,
       [table.id, name.slice(0, 80), posRows[0].next]
     );
-    res.status(201).json({ participant: rows[0] });
+    const participants = await loadParticipants(table.id);
+    res.status(201).json({
+      participant: rows[0],
+      summary: summarizeTable(table, participants)
+    });
   } catch (error) {
     next(error);
   }
@@ -431,12 +478,27 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
     const note = req.body?.note === undefined ? existing.note : String(req.body.note).trim().slice(0, 120);
     if (!name) return res.status(400).json({ error: "Informe o nome do participante." });
 
+    let participationStatus = normalizeParticipationStatus(existing.participation_status);
+    if (req.body?.participation_status !== undefined) {
+      if (!isValidParticipationStatus(req.body.participation_status)) {
+        return res.status(400).json({ error: "Status de participação inválido." });
+      }
+      participationStatus = normalizeParticipationStatus(req.body.participation_status);
+    }
+
     const { rows } = await query(
-      `UPDATE participants SET name=$1, paid=$2, note=$3, updated_at=now()
-        WHERE id=$4 RETURNING id, name, paid, note, position`,
-      [name, paid, note, existing.id]
+      `UPDATE participants
+          SET name=$1, paid=$2, participation_status=$3, note=$4, updated_at=now()
+        WHERE id=$5
+        RETURNING id, name, paid, participation_status, note, position`,
+      [name, paid, participationStatus, note, existing.id]
     );
-    res.json({ participant: rows[0] });
+    const table = await loadOwned(req.params.id, req.userId);
+    const participants = await loadParticipants(existing.table_id);
+    res.json({
+      participant: rows[0],
+      summary: summarizeTable(table, participants)
+    });
   } catch (error) {
     next(error);
   }
@@ -449,7 +511,9 @@ router.delete("/:id/participants/:pid", requireOwner, async (req, res, next) => 
       return res.status(404).json({ error: "Participante não encontrado." });
     }
     await query("DELETE FROM participants WHERE id = $1", [existing.id]);
-    res.json({ ok: true });
+    const table = await loadOwned(req.params.id, req.userId);
+    const participants = await loadParticipants(existing.table_id);
+    res.json({ ok: true, summary: summarizeTable(table, participants) });
   } catch (error) {
     next(error);
   }

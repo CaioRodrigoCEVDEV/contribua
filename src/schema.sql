@@ -40,14 +40,33 @@ CREATE TABLE IF NOT EXISTS payment_tables (
 );
 
 CREATE TABLE IF NOT EXISTS participants (
-  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  table_id   uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
-  name       text NOT NULL,
-  paid       boolean NOT NULL DEFAULT false,
-  note       text NOT NULL DEFAULT '',
-  position   integer NOT NULL DEFAULT 0,
-  updated_at timestamptz NOT NULL DEFAULT now()
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_id             uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
+  name                 text NOT NULL,
+  paid                 boolean NOT NULL DEFAULT false,
+  participation_status text NOT NULL DEFAULT 'active',
+  note                 text NOT NULL DEFAULT '',
+  position             integer NOT NULL DEFAULT 0,
+  updated_at           timestamptz NOT NULL DEFAULT now()
 );
+
+-- Participação independente do pagamento: quem desiste continua no histórico
+-- e mantém o pagamento já registrado, mas deixa de gerar nova cobrança.
+ALTER TABLE participants
+  ADD COLUMN IF NOT EXISTS participation_status text NOT NULL DEFAULT 'active';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'participants_participation_status_check'
+       AND conrelid = 'participants'::regclass
+  ) THEN
+    ALTER TABLE participants
+      ADD CONSTRAINT participants_participation_status_check
+      CHECK (participation_status IN ('active', 'withdrawn'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS participants_table_idx ON participants (table_id, position);
 CREATE INDEX IF NOT EXISTS payment_tables_user_idx ON payment_tables (user_id, created_at DESC);

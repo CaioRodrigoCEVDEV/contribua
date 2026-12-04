@@ -59,16 +59,47 @@
   ];
 
   function summarize(table) {
-    const total = table.participants.length;
-    const paid = table.participants.filter((p) => p.paid).length;
+    const list = table.participants;
+    const total = list.length;
+    const activeList = list.filter((p) => (p.participation_status || "active") === "active");
+    const active = activeList.length;
+    const withdrawn = total - active;
+    const paidAll = list.filter((p) => p.paid).length;
+    const activePaid = activeList.filter((p) => p.paid).length;
+    const activePendingList = activeList.filter((p) => !p.paid);
+    const activePending = activePendingList.length;
+    const installment = table.installment_cents;
+    const goal = table.total_goal_cents > 0 ? table.total_goal_cents : total * installment;
+    const received = paidAll * installment;
+    const pendingCents = Math.max(0, goal - received);
+    const base = activePending > 0 ? Math.floor(pendingCents / activePending) : 0;
+    const remainder = activePending > 0 ? pendingCents % activePending : 0;
     return {
       total,
-      paid,
-      pending: total - paid,
-      received_cents: paid * table.installment_cents,
-      pending_cents: (total - paid) * table.installment_cents,
-      goal_cents: table.total_goal_cents,
-      received_goal_cents: paid * table.installment_cents
+      active,
+      withdrawn,
+      paid: activePaid,
+      pending: activePending,
+      paid_all: paidAll,
+      active_paid: activePaid,
+      active_pending: activePending,
+      withdrawn_paid: list.filter((p) => !((p.participation_status || "active") === "active") && p.paid).length,
+      withdrawn_pending: list.filter((p) => !((p.participation_status || "active") === "active") && !p.paid).length,
+      installment_cents: installment,
+      goal_cents: goal,
+      total_goal_cents: table.total_goal_cents,
+      received_cents: received,
+      pending_cents: pendingCents,
+      surplus_cents: Math.max(0, received - goal),
+      has_active_pending: activePending > 0,
+      is_complete: total > 0 && activePending === 0 && pendingCents === 0,
+      share_base_cents: base,
+      share_remainder_cents: remainder,
+      per_participant_cents: activePending > 0 ? base + (remainder > 0 ? 1 : 0) : 0,
+      distribution: activePendingList.map((p, index) => ({
+        id: p.id,
+        amount_cents: base + (index < remainder ? 1 : 0)
+      }))
     };
   }
 

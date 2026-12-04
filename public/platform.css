@@ -406,13 +406,14 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .participants { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
 .participants-head, .participant-row {
   display: grid; align-items: center; gap: 8px;
-  grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1.1fr) 64px 34px;
+  grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1.1fr) 64px 104px 34px;
 }
 .participants-head {
   padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line);
   font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--muted);
 }
-.participants-head span:nth-child(4) { text-align: center; }
+.participants-head span:nth-child(4),
+.participants-head span:nth-child(5) { text-align: center; }
 .participants-list { max-height: min(46vh, 420px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .participant-row { padding: 6px 10px; border-top: 1px solid var(--line); }
 .participant-row:first-child { border-top: 0; }
@@ -440,6 +441,22 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   .paid-toggle:hover span { border-color: var(--muted); }
   .paid-toggle:hover input:checked + span { border-color: transparent; filter: brightness(1.05); }
 }
+.participation-toggle {
+  min-width: 0; border: 1px solid var(--input-border); border-radius: 999px;
+  padding: 6px 9px; background: var(--surface-2); color: var(--muted);
+  font: 700 12px/1 inherit; white-space: nowrap; cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s, filter .15s;
+}
+.participation-toggle.active { background: var(--pill-ok-bg); color: var(--pill-ok-text); border-color: transparent; }
+.participation-toggle.withdrawn { background: var(--danger-bg); color: var(--red); border-color: transparent; }
+.participation-toggle:focus-visible { outline: 3px solid var(--green-dark); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .participation-toggle:hover { filter: brightness(1.04); border-color: var(--muted); }
+  .participation-toggle.active:hover,
+  .participation-toggle.withdrawn:hover { border-color: transparent; }
+}
+.participant-row.is-withdrawn { background: var(--surface-2); }
+.participant-row.is-withdrawn input[data-role="name"] { color: var(--muted); }
 .participant-row .del {
   width: 30px; height: 30px; padding: 0; display: grid; place-items: center;
   border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
@@ -448,6 +465,18 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .participant-row .del:hover { color: var(--red); background: var(--danger-bg); }
 .participant-row .del svg { width: 15px; height: 15px; }
 .participants-empty { margin: 0; padding: 26px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.finance-summary {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px; margin-top: 12px;
+}
+.finance-metric {
+  min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-2);
+}
+.finance-metric span { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.finance-metric strong { color: var(--ink); font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
+.finance-metric-wide { grid-column: 1 / -1; }
 .add-row { display: flex; gap: 10px; margin-top: 12px; }
 .add-row input { flex: 1; min-width: 0; border: 1px solid var(--input-border); border-radius: 11px; padding: 11px 13px; font: 15px inherit; color: var(--ink); background: var(--input-bg); }
 .add-row input:focus { outline: none; border-color: var(--green-dark); box-shadow: 0 0 0 3px #00c98933; }
@@ -560,14 +589,16 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   .participants-head { display: none; }
   .participant-row {
     grid-template-columns: 24px minmax(0, 1fr) 58px 30px;
-    grid-template-areas: "idx name paid del" "idx note note note";
+    grid-template-areas: "idx name paid del" "idx note note note" "idx participation participation participation";
     row-gap: 2px;
   }
   .participant-row .idx { grid-area: idx; align-self: start; padding-top: 9px; }
   .participant-row input[data-role="name"] { grid-area: name; }
   .participant-row input[data-role="note"] { grid-area: note; font-size: 13px; }
   .paid-toggle { grid-area: paid; }
+  .participation-toggle { grid-area: participation; justify-self: start; margin-top: 5px; }
   .participant-row .del { grid-area: del; }
+  .finance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .buffet-admin-item { grid-template-columns: 60px minmax(0, 1fr); }
   .buffet-admin-media { width: 60px; height: 48px; }
   .buffet-admin-actions { grid-column: 1 / -1; }

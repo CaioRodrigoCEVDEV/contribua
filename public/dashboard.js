@@ -10,6 +10,12 @@
   const blockLocation = document.getElementById("block-location");
   const participantsList = document.getElementById("participants-list");
   const participantsMeta = document.getElementById("participants-meta");
+  const financeTotal = document.getElementById("finance-total");
+  const financeActive = document.getElementById("finance-active");
+  const financeWithdrawn = document.getElementById("finance-withdrawn");
+  const financeReceived = document.getElementById("finance-received");
+  const financePending = document.getElementById("finance-pending");
+  const financePerPerson = document.getElementById("finance-per-person");
   const deleteBtn = document.getElementById("delete-table");
   const saveBtn = document.getElementById("save-table");
   const editorClose = document.getElementById("editor-close");
@@ -382,14 +388,17 @@
     cardsEl.innerHTML = "";
     emptyEl.hidden = tables.length > 0;
     for (const table of tables) {
-      const paidCount = Number(table.paid_participants);
       const totalCount = Number(table.total_participants);
-      const pending = totalCount - paidCount;
+      const activeCount = Number(table.active_participants ?? totalCount);
+      const withdrawnCount = Number(table.withdrawn_participants ?? 0);
+      const activePaid = Number(table.active_paid_participants ?? table.paid_participants);
+      const activePending = Number(table.active_pending_participants ?? Math.max(0, activeCount - activePaid));
       const stats = totalCount === 0
         ? `<span class="pill gray">Nenhum participante</span>`
-        : `<span class="pill${paidCount === 0 ? " gray" : ""}">${paidCount} pagos</span>
-           <span class="pill${pending === 0 ? " gray" : " red"}">${pending} pendentes</span>
-           <span class="pill gray">${totalCount} no total</span>`;
+        : `<span class="pill${activePaid === 0 ? " gray" : ""}">${activePaid} pagos</span>
+           <span class="pill${activePending === 0 ? " gray" : " red"}">${activePending} pendentes</span>
+           <span class="pill gray">${activeCount} ativos</span>
+           ${withdrawnCount ? `<span class="pill gray">${withdrawnCount} ${withdrawnCount === 1 ? "desistente" : "desistentes"}</span>` : ""}`;
       const card = document.createElement("article");
       card.className = "table-card";
       const banner = table.header_image
@@ -1169,6 +1178,7 @@
       deleteBtn.hidden = false;
       fillForm(table);
       renderParticipants(table.participants);
+      renderFinanceSummary(table.summary);
       renderGallery(table.images);
       resetBuffetForm();
       renderBuffet(table.buffet || []);
@@ -1191,6 +1201,20 @@
     updateParticipantsMeta();
   }
 
+  function renderFinanceSummary(summary) {
+    if (!summary) return;
+    financeTotal.textContent = summary.total;
+    financeActive.textContent = summary.active;
+    financeWithdrawn.textContent = summary.withdrawn;
+    financeReceived.textContent = App.money(summary.received_cents);
+    financePending.textContent = App.money(summary.pending_cents);
+    financePerPerson.textContent = !summary.has_active_pending
+      ? "—"
+      : summary.share_remainder_cents > 0
+        ? `${App.money(summary.share_base_cents)} a ${App.money(summary.per_participant_cents)}`
+        : App.money(summary.per_participant_cents);
+  }
+
   function updateParticipantsMeta() {
     const rows = participantsList.querySelectorAll(".participant-row");
     const paid = participantsList.querySelectorAll('.participant-row input[data-role="paid"]:checked').length;
@@ -1198,7 +1222,27 @@
       participantsMeta.textContent = "Nenhum ainda";
       return;
     }
-    participantsMeta.textContent = `${rows.length} ${rows.length === 1 ? "participante" : "participantes"} · ${paid} ${paid === 1 ? "pago" : "pagos"}`;
+    const withdrawn = participantsList.querySelectorAll(".participant-row.is-withdrawn").length;
+    const active = rows.length - withdrawn;
+    participantsMeta.textContent = [
+      `${rows.length} ${rows.length === 1 ? "participante" : "participantes"}`,
+      `${active} ${active === 1 ? "ativo" : "ativos"}`,
+      `${paid} ${paid === 1 ? "pago" : "pagos"}`,
+      withdrawn ? `${withdrawn} ${withdrawn === 1 ? "desistente" : "desistentes"}` : ""
+    ].filter(Boolean).join(" · ");
+  }
+
+  function applyParticipationStatus(row, status) {
+    const withdrawn = status === "withdrawn";
+    row.classList.toggle("is-withdrawn", withdrawn);
+    row.dataset.participation = withdrawn ? "withdrawn" : "active";
+    const button = row.querySelector('[data-role="participation"]');
+    if (!button) return;
+    button.classList.toggle("active", !withdrawn);
+    button.classList.toggle("withdrawn", withdrawn);
+    button.textContent = withdrawn ? "Desistente" : "Participando";
+    button.setAttribute("aria-pressed", String(withdrawn));
+    button.title = withdrawn ? "Reativar participante" : "Marcar como desistente";
   }
 
   function participantRow(p, index) {
@@ -1207,6 +1251,7 @@
     if (p.note && p.note.trim()) row.classList.add("has-note");
     row.dataset.id = p.id;
     row.dataset.note = p.note || "";
+    const withdrawn = p.participation_status === "withdrawn";
     row.innerHTML = `
       <span class="idx">${index + 1}</span>
       <input type="text" value="${App.escape(p.name)}" data-role="name" aria-label="Nome do participante">
@@ -1216,9 +1261,15 @@
         <input type="checkbox" data-role="paid" ${p.paid ? "checked" : ""}>
         <span>Pago</span>
       </label>
+      <button class="participation-toggle ${withdrawn ? "withdrawn" : "active"}" type="button"
+        data-role="participation" aria-pressed="${withdrawn}"
+        title="${withdrawn ? "Reativar participante" : "Marcar como desistente"}">
+        ${withdrawn ? "Desistente" : "Participando"}
+      </button>
       <button class="del" type="button" data-role="del" aria-label="Excluir participante" title="Excluir">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
       </button>`;
+    applyParticipationStatus(row, withdrawn ? "withdrawn" : "active");
     return row;
   }
 
@@ -1228,7 +1279,11 @@
     const pid = row.dataset.id;
     try {
       if (event.target.dataset.role === "paid") {
-        await App.api(`/api/tables/${current.id}/participants/${pid}`, { method: "PUT", body: { paid: event.target.checked } });
+        const { summary } = await App.api(`/api/tables/${current.id}/participants/${pid}`, {
+          method: "PUT",
+          body: { paid: event.target.checked }
+        });
+        renderFinanceSummary(summary);
         updateParticipantsMeta();
         App.toast("Status atualizado");
       }
@@ -1267,8 +1322,41 @@
   });
 
   participantsList.addEventListener("click", async (event) => {
-    if (event.target.dataset.role !== "del") return;
     const row = event.target.closest(".participant-row");
+    if (!row) return;
+
+    if (event.target.dataset.role === "participation") {
+      const button = event.target;
+      const withdrawn = row.dataset.participation === "withdrawn";
+      const name = row.querySelector('input[data-role="name"]').value.trim() || "Este participante";
+
+      if (!withdrawn) {
+        const ok = await App.confirm(
+          `${name} deixará de participar do evento. O pagamento já registrado continua contabilizado e o saldo restante será redistribuído entre os participantes ativos pendentes. O cadastro e o histórico são preservados.`,
+          { title: "Marcar como desistente?", confirmLabel: "Marcar desistente", danger: true }
+        );
+        if (!ok) return;
+      }
+
+      button.disabled = true;
+      try {
+        const { participant, summary } = await App.api(
+          `/api/tables/${current.id}/participants/${row.dataset.id}`,
+          { method: "PUT", body: { participation_status: withdrawn ? "active" : "withdrawn" } }
+        );
+        applyParticipationStatus(row, participant.participation_status);
+        renderFinanceSummary(summary);
+        updateParticipantsMeta();
+        App.toast(withdrawn ? "Participante reativado." : "Participante marcado como desistente.");
+      } catch (error) {
+        App.toast(error.message);
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+
+    if (event.target.dataset.role !== "del") return;
     const ok = await App.confirm("O participante será removido desta tabela.", {
       title: "Excluir participante?",
       confirmLabel: "Excluir",
@@ -1276,7 +1364,7 @@
     });
     if (!ok) return;
     try {
-      await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });
+      const { summary } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });
       row.remove();
       renumber();
       if (!participantsList.querySelector(".participant-row")) {
@@ -1285,6 +1373,7 @@
         empty.textContent = "Nenhum participante ainda. Adicione o primeiro abaixo.";
         participantsList.appendChild(empty);
       }
+      renderFinanceSummary(summary);
       updateParticipantsMeta();
     } catch (error) { App.toast(error.message); }
   });
@@ -1303,10 +1392,11 @@
     const name = input.value.trim();
     if (!name) return;
     try {
-      const { participant } = await App.api(`/api/tables/${current.id}/participants`, { method: "POST", body: { name } });
+      const { participant, summary } = await App.api(`/api/tables/${current.id}/participants`, { method: "POST", body: { name } });
       const empty = participantsList.querySelector(".participants-empty");
       if (empty) empty.remove();
       participantsList.appendChild(participantRow(participant, participantsList.children.length));
+      renderFinanceSummary(summary);
       updateParticipantsMeta();
       input.value = "";
       input.focus();

@@ -34,7 +34,14 @@
 
   function render() {
     const { installment_cents: cents, summary, participants } = table;
-    const totalCents = participants.length * cents;
+    // O alvo é a meta do evento (ou o valor original de todos os cadastrados,
+    // em eventos antigos sem meta). Desistências não reduzem esse total.
+    const totalCents = summary.goal_cents || participants.length * cents;
+    const individualLabel = !summary.has_active_pending
+      ? App.money(0)
+      : summary.share_remainder_cents > 0
+        ? `${App.money(summary.share_base_cents)} a ${App.money(summary.per_participant_cents)}`
+        : App.money(summary.per_participant_cents);
 
     document.title = `${table.title} — pagamentos`;
     setText("poster-title", table.title);
@@ -46,7 +53,9 @@
     setText("installment-label-card", table.installment_label);
     setText("installment-due", table.installment_due);
     setText("installment-total", App.money(totalCents));
-    setText("person-amount", App.money(cents));
+    setText("person-amount", individualLabel);
+    setText("active-count", summary.active);
+    setText("withdrawn-count", summary.withdrawn);
     setText("paid-count", summary.paid);
     setText("pending-count", summary.pending);
     setText("total-count", summary.total);
@@ -73,22 +82,32 @@
 
     tbody.innerHTML = "";
     participants.forEach((p, index) => {
+      const withdrawn = p.participation_status === "withdrawn";
       const tr = document.createElement("tr");
-      if (hasNotes && p.note && p.note.trim()) tr.className = "has-note";
+      const classes = [];
+      if (hasNotes && p.note && p.note.trim()) classes.push("has-note");
+      if (withdrawn) classes.push("is-withdrawn");
+      if (classes.length) tr.className = classes.join(" ");
+      const amount = withdrawn && !p.paid ? "—" : App.money(p.due_cents ?? cents);
       tr.innerHTML = `
         <td data-label="#">${index + 1}</td>
         <td class="participant-name" data-label="Participante"></td>
-        <td data-label="${App.escape(table.installment_label || "Parcela")}">${App.money(cents)}</td>
+        <td class="participant-amount" data-label="${App.escape(table.installment_label || "Parcela")}">${amount}</td>
         <td data-label="Status">
-          <button type="button" class="status-toggle ${p.paid ? "paid" : "pending"}"
-            aria-pressed="${p.paid}" ${table.allow_public_edit ? "" : "disabled"}>
-            ${p.paid ? "Pago" : "Não pago"}
-          </button>
+          <div class="participant-status">
+            <button type="button" class="status-toggle ${p.paid ? "paid" : "pending"}"
+              aria-pressed="${p.paid}" ${table.allow_public_edit ? "" : "disabled"}>
+              ${p.paid ? "Pago" : "Não pago"}
+            </button>
+            <span class="participation-badge ${withdrawn ? "withdrawn" : "active"}">
+              ${withdrawn ? "Desistente" : "Participando"}
+            </span>
+          </div>
         </td>
         <td class="participant-note" data-label="Observação" ${hasNotes ? "" : "hidden"}></td>`;
       tr.querySelector(".participant-name").textContent = p.name;
       tr.querySelector(".participant-note").textContent = p.note || "";
-      tr.querySelector("button").addEventListener("click", () => toggle(p.id));
+      tr.querySelector(".status-toggle").addEventListener("click", () => toggle(p.id));
       tbody.appendChild(tr);
     });
   }

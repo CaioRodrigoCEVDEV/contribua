@@ -2,6 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool, query } from "../db.js";
 import { loadBuffet, buffetSummary } from "../buffet.js";
+import { summarizeTable, withParticipantAmounts } from "../finance.js";
 
 const router = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,8 +21,7 @@ async function loadImages(table) {
 }
 
 function publicShape(table, participants, images = [], buffet = []) {
-  const total = participants.length;
-  const paid = participants.filter((p) => p.paid).length;
+  const summary = summarizeTable(table, participants);
   return {
     slug: table.slug,
     title: table.title,
@@ -37,14 +37,15 @@ function publicShape(table, participants, images = [], buffet = []) {
     location_url: table.location_url,
     images,
     allow_public_edit: table.allow_public_edit,
-    summary: {
-      total,
-      paid,
-      pending: total - paid,
-      received_cents: paid * table.installment_cents,
-      pending_cents: (total - paid) * table.installment_cents
-    },
-    participants: participants.map((p) => ({ id: p.id, name: p.name, paid: p.paid, note: p.note })),
+    summary,
+    participants: withParticipantAmounts(participants, summary).map((p) => ({
+      id: p.id,
+      name: p.name,
+      paid: p.paid,
+      participation_status: p.participation_status,
+      due_cents: p.due_cents,
+      note: p.note
+    })),
     buffet,
     buffet_summary: buffetSummary(buffet)
   };
@@ -52,7 +53,10 @@ function publicShape(table, participants, images = [], buffet = []) {
 
 async function loadParticipants(tableId) {
   const { rows } = await query(
-    "SELECT id, name, paid, note FROM participants WHERE table_id = $1 ORDER BY position, name",
+    `SELECT id, name, paid, participation_status, note
+       FROM participants
+      WHERE table_id = $1
+      ORDER BY position, name`,
     [tableId]
   );
   return rows;
@@ -130,7 +134,7 @@ router.post("/:slug/toggle", async (req, res, next) => {
       `UPDATE participants
           SET paid = NOT paid, updated_at = now()
         WHERE id = $1 AND table_id = $2
-        RETURNING id, name, paid, note`,
+        RETURNING id, name, paid, participation_status, note`,
       [participantId, table.id]
     );
     if (!rows[0]) return res.status(404).json({ error: "Participante não encontrado." });

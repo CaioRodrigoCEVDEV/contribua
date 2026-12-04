@@ -119,7 +119,9 @@ function eventName(data) {
 }
 
 export function isContributionComplete(data) {
-  return Number(data.totalParticipants) > 0 && Number(data.pendingParticipants) === 0;
+  return Number(data.totalParticipants) > 0
+    && Number(data.pendingParticipants) === 0
+    && Number(data.pendingCents) <= 0;
 }
 
 function buildUpdateDraft(data, style, greeting = style.greeting) {

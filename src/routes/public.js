@@ -53,10 +53,11 @@ function publicShape(table, participants, images = [], buffet = []) {
 
 async function loadParticipants(tableId) {
   const { rows } = await query(
-    `SELECT id, name, paid, participation_status, note
+    `SELECT id, name, paid, participation_status, note, position
        FROM participants
       WHERE table_id = $1
-      ORDER BY position, name`,
+      ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
+               position, name`,
     [tableId]
   );
   return rows;

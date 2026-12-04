@@ -189,11 +189,13 @@ test("schema e rotas implementam o status de participação", async () => {
   assert.match(tables, /participation_status=\$3/);
   assert.match(tables, /Status de participação inválido/);
   assert.match(tables, /summarizeTable/);
+  assert.match(tables, /CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END/);
 
   const publicRoute = await readFile(join(root, "src", "routes", "public.js"), "utf8");
   assert.match(publicRoute, /summarizeTable/);
   assert.match(publicRoute, /participation_status/);
   assert.match(publicRoute, /due_cents/);
+  assert.match(publicRoute, /CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END/);
 });
 
 test("painel e página pública exibem participação e resumo financeiro", async () => {
@@ -203,6 +205,8 @@ test("painel e página pública exibem participação e resumo financeiro", asyn
   assert.match(dashboard, /renderFinanceSummary/);
   assert.match(dashboard, /Marcar como desistente/);
   assert.match(dashboard, /is-withdrawn/);
+  assert.match(dashboard, /function sortParticipantRows/);
+  assert.match(dashboard, /sortParticipantRows\(\)/);
 
   const dashboardHtml = await readFile(join(root, "public", "dashboard.html"), "utf8");
   assert.match(dashboardHtml, /id="finance-summary"/);
@@ -345,6 +349,8 @@ test("rotas reais: desistência, reativação, pagamento e página pública", { 
     assert.equal(publicPage.status, 200);
     assert.equal(publicPage.data.table.participants.length, 17);
     assert.equal(publicPage.data.table.participants.filter((p) => p.participation_status === "withdrawn").length, 2);
+    assert.equal(publicPage.data.table.participants[0].participation_status, "withdrawn");
+    assert.equal(publicPage.data.table.participants[1].participation_status, "withdrawn");
     assert.equal(publicPage.data.table.summary.active, 15);
     assert.equal(publicPage.data.table.summary.withdrawn, 2);
 

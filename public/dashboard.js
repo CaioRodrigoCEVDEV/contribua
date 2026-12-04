@@ -1251,6 +1251,7 @@
     if (p.note && p.note.trim()) row.classList.add("has-note");
     row.dataset.id = p.id;
     row.dataset.note = p.note || "";
+    row.dataset.position = String(p.position ?? index);
     const withdrawn = p.participation_status === "withdrawn";
     row.innerHTML = `
       <span class="idx">${index + 1}</span>
@@ -1345,6 +1346,7 @@
           { method: "PUT", body: { participation_status: withdrawn ? "active" : "withdrawn" } }
         );
         applyParticipationStatus(row, participant.participation_status);
+        sortParticipantRows();
         renderFinanceSummary(summary);
         updateParticipantsMeta();
         App.toast(withdrawn ? "Participante reativado." : "Participante marcado como desistente.");
@@ -1380,6 +1382,27 @@
 
   function renumber() {
     participantsList.querySelectorAll(".participant-row .idx").forEach((el, i) => { el.textContent = i + 1; });
+  }
+
+  /*
+   * Desistentes ficam no topo, mantendo a ordem original dentro de cada grupo.
+   * Reordena na hora para não exigir recarregar o painel.
+   */
+  function sortParticipantRows() {
+    const rows = Array.from(participantsList.querySelectorAll(".participant-row"));
+    rows.sort((a, b) => {
+      const rankA = a.dataset.participation === "withdrawn" ? 0 : 1;
+      const rankB = b.dataset.participation === "withdrawn" ? 0 : 1;
+      if (rankA !== rankB) return rankA - rankB;
+      const positionA = Number(a.dataset.position || 0);
+      const positionB = Number(b.dataset.position || 0);
+      if (positionA !== positionB) return positionA - positionB;
+      const nameA = a.querySelector('input[data-role="name"]').value;
+      const nameB = b.querySelector('input[data-role="name"]').value;
+      return nameA.localeCompare(nameB, "pt-BR");
+    });
+    rows.forEach((row) => participantsList.appendChild(row));
+    renumber();
   }
 
   document.getElementById("add-participant").addEventListener("click", addParticipant);

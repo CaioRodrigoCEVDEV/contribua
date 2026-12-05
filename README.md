@@ -186,6 +186,17 @@ recebe autorização para criar ou alterar PIX, recebedor ou link.
 - Marcar o próprio pagamento pelo link público é opcional, controlado por `allow_public_edit`.
   As reservas de itens do buffet ficam sempre liberadas pelo link, independentemente dessa opção.
 
+## Interface mobile
+
+O painel e o buffet-admin são usados principalmente no celular. Toda alteração
+de CSS/HTML deve ser conferida em 320px, 360px, 390px e no desktop, sem rolagem
+horizontal. Topbar, modais e sheets têm regras específicas para não alargar o
+viewport nem passar da tela — o checklist completo, com as skills recomendadas,
+fica em [AGENTS.md](AGENTS.md).
+
+A regressão automatizada dessas regras fica em
+`test/frontend-mobile-layout.test.js` e roda junto de `npm test`.
+
 ## Segurança
 
 - Senhas com hash **bcrypt**; nunca são retornadas pela API.

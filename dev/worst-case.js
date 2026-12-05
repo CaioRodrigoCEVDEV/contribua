@@ -568,6 +568,33 @@
       }
       return json({ buffet: poster.buffet });
     }
+    if (path === "/api/collaborators") {
+      const collaborators = state === "worst"
+        ? [
+            {
+              id: "c1",
+              name: "Aleksandra Wiśniewska-Kowalczyk",
+              email: "bartholomew.fitzgerald@northwind-industries-holdings.example.com",
+              table_ids: ["t1", "t2", "t3", "t4"]
+            },
+            { id: "c2", name: "J", email: "j@x.co", table_ids: [] },
+            {
+              id: "c3",
+              name: "🦊 Fox",
+              email: "dang.thi.ngoc.han@northwind-industries-holdings.example.com",
+              table_ids: ["t1"]
+            }
+          ]
+        : [
+            {
+              id: "c1",
+              name: "Maria",
+              email: "maria@email.com",
+              table_ids: ["t1"]
+            }
+          ];
+      return json({ collaborators });
+    }
     if (path === "/api/settings") {
       return json({
         settings: {
@@ -616,6 +643,8 @@
     const target = new URLSearchParams(location.search).get("open");
     if (!target) return;
     const selector = target === "settings" ? "#settings-button"
+      : target === "team" ? "#team-button"
+      : target === "message" ? '[data-action="message"]'
       : target === "create" ? "#new-table"
       : '[data-action="edit"]';
     let tries = 0;

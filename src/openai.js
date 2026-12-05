@@ -367,14 +367,21 @@ function cleanParticipantsPhrase(value) {
   return cleaned.slice(0, 240);
 }
 
-async function requestChatCompletion({ apiKey, baseUrl, model, messages }) {
+export async function requestChatCompletion({
+  apiKey,
+  baseUrl,
+  model,
+  messages,
+  fetchImpl = fetch,
+  timeoutMs = 45000
+}) {
   const url = `${(baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "")}/chat/completions`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response;
   try {
-    response = await fetch(url, {
+    response = await fetchImpl(url, {
       method: "POST",
       signal: controller.signal,
       headers: {

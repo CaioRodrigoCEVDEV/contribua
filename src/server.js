@@ -11,8 +11,10 @@ import publicRoutes from "./routes/public.js";
 import settingsRoutes from "./routes/settings.js";
 import integrationRoutes from "./routes/integrations.js";
 import collaboratorRoutes from "./routes/collaborators.js";
+import notificationRoutes from "./routes/notifications.js";
 import devRoutes from "./routes/dev.js";
 import { pool } from "./db.js";
+import { startNotificationService } from "./notification-service.js";
 
 process.on("unhandledRejection", (error) => console.error("Unhandled rejection:", error));
 process.on("uncaughtException", (error) => console.error("Uncaught exception:", error));
@@ -40,6 +42,7 @@ app.use("/api/public", publicRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/integrations", integrationRoutes);
 app.use("/api/collaborators", collaboratorRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 function escapeHtml(value) {
   return String(value == null ? "" : value)
@@ -141,3 +144,26 @@ const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
   console.log(`Contribua rodando em http://localhost:${port}`);
 });
+
+/*
+ * Serviço de notificações embutido no processo principal.
+ * Roda por padrão em todos os ambientes; NOTIFICATIONS_INLINE=false desliga.
+ */
+const inlineSetting = process.env.NOTIFICATIONS_INLINE;
+const inlineEnabled = inlineSetting === undefined
+  ? true
+  : inlineSetting === "true";
+const notificationService = inlineEnabled
+  ? startNotificationService()
+  : null;
+
+function shutdown(signal) {
+  if (notificationService) notificationService.stop();
+  pool.end().finally(() => {
+    console.log(`Contribua encerrado (${signal}).`);
+    process.exit(0);
+  });
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

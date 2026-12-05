@@ -60,7 +60,19 @@ PORT=3000
 DATABASE_URL=postgres://contribua:uma-senha-forte@127.0.0.1:5432/contribua
 JWT_SECRET=um-segredo-bem-grande-e-aleatorio
 NODE_ENV=production
+# URL pública real, usada nos links das notificações automáticas
+PUBLIC_BASE_URL=https://seu-dominio.com
+# Agendador embutido no próprio servidor (não há processo separado)
+NOTIFICATIONS_INLINE=true
+NOTIFICATION_INTERVAL_MS=60000
+NOTIFICATION_SLOT_GRACE_MINUTES=20
+NOTIFICATION_TIME_ZONE=America/Sao_Paulo
 ```
+
+> `PUBLIC_BASE_URL` é obrigatória para os envios automáticos. Sem ela, o serviço
+> registra a falha e **não envia** a mensagem (evita links quebrados).
+> As notificações rodam embutidas no processo `contribua`; não existe segundo
+> processo PM2 de agendador.
 
 ```bash
 # 3. Dependências + schema
@@ -158,13 +170,16 @@ Para derrubar: `docker compose down` (os dados ficam no volume `espaco_mirante_p
 
 ```bash
 pm2 status                 # lista os processos
-pm2 logs contribua         # logs em tempo real
-pm2 restart contribua      # reinicia
-pm2 reload contribua       # recarga sem downtime
-pm2 stop contribua         # para
-pm2 delete contribua       # remove do PM2
+pm2 logs contribua         # logs do servidor e das notificações em tempo real
+pm2 restart contribua      # reinicia o servidor (e o serviço embutido)
+pm2 reload contribua       # recarga sem downtime do servidor
+pm2 stop contribua         # para o servidor e o agendador embutido
+pm2 delete contribua       # remove o processo do PM2
 pm2 monit                  # monitor de CPU/memória
 ```
+
+O agendador compartilha o log do processo `contribua`; os envios aparecem com
+o prefixo `[notificações]`.
 
 ## 8. Variáveis de ambiente
 
@@ -174,6 +189,14 @@ pm2 monit                  # monitor de CPU/memória
 | `DATABASE_URL` | String de conexão do PostgreSQL. |
 | `JWT_SECRET` | Segredo para assinar os tokens de sessão (troque!). |
 | `NODE_ENV` | `production` em produção (cookie `secure`, exige HTTPS). |
+| `PUBLIC_BASE_URL` | URL pública real (ex.: `https://seu-dominio.com`) usada nos links das notificações. |
+| `NOTIFICATIONS_INLINE` | `true` (padrão) mantém o agendador embutido no servidor. Use `false` somente para desligá-lo. |
+| `NOTIFICATION_INTERVAL_MS` | Intervalo entre varreduras do agendador (padrão 60000). |
+| `NOTIFICATION_SLOT_GRACE_MINUTES` | Janela de tolerância para recuperar um horário após reinício (padrão 20). |
+| `NOTIFICATION_MAX_ATTEMPTS` | Tentativas para falhas consideradas seguras de repetir (padrão 3). |
+| `NOTIFICATION_RETRY_DELAY_MINUTES` | Atraso entre tentativas seguras (padrão 5). |
+| `NOTIFICATION_RECOVER_AFTER_MINUTES` | Tempo para marcar execução travada como resultado desconhecido (padrão 10). |
+| `NOTIFICATION_TIME_ZONE` | Fuso das datas civis (padrão `America/Sao_Paulo`). |
 | `POSTGRES_PORT` | Só usada pelo docker-compose de testes. |
 
 ## 9. Deploy manual (sem GitHub Actions)

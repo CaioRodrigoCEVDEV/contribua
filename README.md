@@ -143,6 +143,34 @@ imagem pública da tabela (`/t/:slug/og-image`) e é validado contra hosts
 privados/locais antes do envio. Em **Configurações → Integração com CRM** é
 possível desativar o envio da imagem e manter apenas o texto.
 
+### Notificações automáticas (`/api/notifications`) — requer organizador
+| Método | Rota                         | Descrição                                                        |
+|--------|------------------------------|------------------------------------------------------------------|
+| GET    | `/:tableId`                  | Configuração, contagem regressiva, pendentes, CRM e próximo envio |
+| PUT    | `/:tableId`                  | Salva modo, frequência, dias, períodos e horários                 |
+| POST   | `/:tableId/status`           | `{ action: "enable" \| "pause" \| "resume" \| "disable" }`        |
+| GET    | `/:tableId/history`          | Histórico filtrável por `status`, `from`, `to` e `limit`          |
+
+Cada evento tem configuração própria, nasce **desativado** e só envia quando
+existe ao menos um participante ativo pendente. Eventos com situação
+`completed` ou `cancelled` (campo **Situação do evento** no painel) não geram
+envios. A data usada é `payment_tables.installment_due` (aceita
+`24/12/2026`, `2026-12-24`, `24 de dezembro de 2026` etc.). O cálculo é feito
+em datas civis no fuso `America/Sao_Paulo`, sem diferenças de 24 horas. As
+etapas padrão são 7, 5, 3, 2, 1 e 0 dias antes, além do envio diário após o
+vencimento enquanto houver pendências.
+
+O agendador roda como um **serviço embutido no processo principal** do
+Contribua (sem processo separado). A tabela `event_notification_deliveries`
+tem uma chave lógica única por evento, data, período e etapa: reinícios ou
+duas instâncias do servidor não duplicam a mensagem. Falhas de timeout/rede do
+CRM ficam marcadas como resultado desconhecido e não são reenviadas
+automaticamente.
+
+A mensagem final é montada em três partes: texto curto (IA ou fallback),
+**PIX/recebedor reais do evento** e o link público `/t/:slug`. A IA nunca
+recebe autorização para criar ou alterar PIX, recebedor ou link.
+
 ## Multi-tenant
 
 - Cada `payment_table` pertence a um `user` (`user_id`). As rotas de `/api/tables`

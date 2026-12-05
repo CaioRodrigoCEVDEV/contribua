@@ -45,6 +45,25 @@
   const buffetImageRemove = document.getElementById("buffet-image-remove");
   const buffetImageAuto = document.getElementById("buffet-image-auto");
 
+  const blockNotifications = document.getElementById("block-notifications");
+  const notifEnabled = document.getElementById("notif-enabled");
+  const notifMode = document.getElementById("notif-mode");
+  const notifFrequency = document.getElementById("notif-frequency");
+  const notifWeekdaysEl = document.getElementById("notif-weekdays");
+  const notifPeriodsEl = document.getElementById("notif-periods");
+  const notifWeekdaysField = document.getElementById("notif-weekdays-field");
+  const notifPeriodsField = document.getElementById("notif-periods-field");
+  const notifTimeManha = document.getElementById("notif-time-manha");
+  const notifTimeTarde = document.getElementById("notif-time-tarde");
+  const notifTimeNoite = document.getElementById("notif-time-noite");
+  const notifStatusPill = document.getElementById("notif-status-pill");
+  const notifSummaryEl = document.getElementById("notif-summary");
+  const notifSaveBtn = document.getElementById("notif-save");
+  const notifPauseBtn = document.getElementById("notif-toggle-pause");
+  const notifDisableBtn = document.getElementById("notif-disable");
+  const notifHistoryBtn = document.getElementById("notif-history");
+  const notifFeedback = document.getElementById("notif-feedback");
+
   let mode = "create";
   let current = null;
   let headerImage = "";
@@ -56,6 +75,10 @@
   let buffetImageShown = "";
   let buffetCategoryDirty = false;
   let tablesCache = [];
+  let notificationsState = null;
+  let notifWeekdaySelection = new Set([0, 1, 2, 3, 4, 5, 6]);
+  let notifPeriodSelection = new Set(["manha", "tarde", "noite"]);
+  let notifFeedbackTimer = null;
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -398,7 +421,9 @@
         : `<span class="pill${activePaid === 0 ? " gray" : ""}">${activePaid} pagos</span>
            <span class="pill${activePending === 0 ? " gray" : " red"}">${activePending} pendentes</span>
            <span class="pill gray">${activeCount} ativos</span>
-           ${withdrawnCount ? `<span class="pill gray">${withdrawnCount} ${withdrawnCount === 1 ? "desistente" : "desistentes"}</span>` : ""}`;
+           ${withdrawnCount ? `<span class="pill gray">${withdrawnCount} ${withdrawnCount === 1 ? "desistente" : "desistentes"}</span>` : ""}
+           ${table.event_status === "completed" ? `<span class="pill gray">Encerrado</span>` : ""}
+           ${table.event_status === "cancelled" ? `<span class="pill red">Cancelado</span>` : ""}`;
       const card = document.createElement("article");
       card.className = "table-card";
       const banner = table.header_image
@@ -762,6 +787,7 @@
     const f = form.elements;
     f.title.value = table?.title || "";
     f.subtitle.value = table?.subtitle || "";
+    f.event_status.value = table?.event_status || "active";
     f.installment_label.value = table?.installment_label || "1ª PARCELA";
     f.installment_due.value = table?.installment_due || "";
     f.installment_reais.value = table ? (table.installment_cents / 100).toFixed(2) : "50.00";
@@ -1156,6 +1182,341 @@
     }
   });
 
+  /* ---------- Notificações automáticas ---------- */
+
+  const NOTIF_WEEKDAYS = [
+    { value: 0, label: "Dom" },
+    { value: 1, label: "Seg" },
+    { value: 2, label: "Ter" },
+    { value: 3, label: "Qua" },
+    { value: 4, label: "Qui" },
+    { value: 5, label: "Sex" },
+    { value: 6, label: "Sáb" }
+  ];
+
+  const NOTIF_PERIODS = [
+    { value: "manha", label: "Manhã" },
+    { value: "tarde", label: "Tarde" },
+    { value: "noite", label: "Noite" }
+  ];
+
+  function formatDateTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "America/Sao_Paulo"
+    });
+  }
+
+  function notifFeedbackMessage(text, kind) {
+    clearTimeout(notifFeedbackTimer);
+    notifFeedback.textContent = text || "";
+    notifFeedback.hidden = !text;
+    notifFeedback.classList.toggle("is-error", kind === "error");
+    notifFeedback.classList.toggle("is-success", kind === "success");
+    if (text) {
+      notifFeedbackTimer = setTimeout(() => {
+        notifFeedback.hidden = true;
+      }, 4000);
+    }
+  }
+
+  function renderNotifChips(container, options, selected, type) {
+    container.innerHTML = options.map((option) => {
+      const active = selected.has(option.value);
+      return `<button class="preset-chip${active ? " is-active" : ""}" type="button"
+        data-notif-type="${type}" data-value="${option.value}" aria-pressed="${active}">${option.label}</button>`;
+    }).join("");
+  }
+
+  function syncNotifVisibility() {
+    const weekdays = notifFrequency.value === "weekdays";
+    notifWeekdaysField.hidden = !weekdays;
+    notifPeriodsField.hidden = notifMode.value !== "fixed";
+    document.getElementById("notif-mode-hint").textContent = notifMode.value === "fixed"
+      ? "Envia nos períodos marcados, respeitando os horários abaixo."
+      : "Um envio por dia, alternando manhã, tarde e noite.";
+    const enabled = Boolean(notificationsState?.settings?.enabled);
+    const paused = Boolean(notificationsState?.settings?.paused);
+    notifPauseBtn.textContent = paused ? "Retomar" : "Pausar";
+    notifPauseBtn.disabled = !enabled;
+    notifDisableBtn.disabled = !enabled;
+  }
+
+  function renderNotifStatus(settings) {
+    const status = !settings.enabled ? "disabled" : settings.paused ? "paused" : "active";
+    notifStatusPill.textContent = status === "disabled"
+      ? "Desativadas"
+      : status === "paused" ? "Pausadas" : "Ativadas";
+    notifStatusPill.classList.toggle("gray", status !== "active");
+    notifStatusPill.classList.toggle("red", status === "paused");
+  }
+
+  function renderNotifSummary(data) {
+    const due = data.due || {};
+    const summary = data.summary || {};
+    const crm = data.crm || {};
+    const last = data.last_delivery;
+    const next = data.next_run;
+
+    const crmLabel = crm.status === "ready"
+      ? "Integração pronta"
+      : crm.status === "incomplete" ? "Configuração incompleta" : "Integração desativada";
+    const crmHint = crm.status === "ready" ? "Envio liberado" : "Ajuste em Configurações";
+
+    const eventStatus = data.table?.event_status || "active";
+    const eventStatusLabel = eventStatus === "cancelled"
+      ? "Cancelado"
+      : eventStatus === "completed" ? "Encerrado" : "Ativo";
+    const eventStatusHint = eventStatus === "active"
+      ? "Notificações permitidas"
+      : "O agendador não envia para eventos encerrados ou cancelados";
+
+    const lastStatus = last
+      ? last.status === "sent" ? "Enviada"
+        : last.status === "failed" ? "Falhou"
+          : last.status === "processing" ? "Processando"
+            : last.status === "cancelled" ? "Cancelada" : "Pendente"
+      : "Nenhuma ainda";
+    const lastDetail = last
+      ? `${formatDateTime(last.finished_at || last.created_at)} · ${last.stage_label || last.stage}`
+      : "O histórico aparece aqui após o primeiro envio";
+
+    const nextLabel = next ? `${next.date_br} às ${next.time}` : "Nenhum previsto";
+    const nextDetail = next
+      ? `${next.period_label} · ${next.stage_label}`
+      : summary.pending > 0
+        ? (due.valid ? "Fora das etapas ou horários configurados" : "Informe o vencimento")
+        : "Sem participantes pendentes";
+
+    const metrics = [
+      ["Vencimento", due.valid ? due.date_br : "Não informado", due.countdown || ""],
+      ["Próximo envio", nextLabel, nextDetail],
+      ["Participantes pendentes", String(summary.pending ?? 0), `${App.money(summary.pending_cents || 0)} em aberto`],
+      ["Recebido", App.money(summary.received_cents || 0), `${summary.paid || 0} pagamento(s) confirmado(s)`],
+      ["Última mensagem", lastStatus, lastDetail],
+      ["Integração com CRM", crmLabel, crmHint],
+      ["Situação do evento", eventStatusLabel, eventStatusHint]
+    ];
+
+    notifSummaryEl.innerHTML = metrics.map(([label, value, hint]) => `
+      <div class="notif-metric">
+        <span>${App.escape(label)}</span>
+        <strong>${App.escape(value)}</strong>
+        <small>${App.escape(hint)}</small>
+      </div>`).join("");
+  }
+
+  function applyNotifications(data) {
+    notificationsState = data;
+    const settings = data.settings || {};
+    notifEnabled.checked = Boolean(settings.enabled);
+    notifMode.value = settings.schedule_mode === "fixed" ? "fixed" : "rotation";
+    notifFrequency.value = settings.frequency === "weekdays" ? "weekdays" : "daily";
+    notifWeekdaySelection = new Set(settings.weekdays || []);
+    notifPeriodSelection = new Set(settings.fixed_periods || []);
+    notifTimeManha.value = settings.times?.manha || "09:00";
+    notifTimeTarde.value = settings.times?.tarde || "14:00";
+    notifTimeNoite.value = settings.times?.noite || "19:00";
+    renderNotifChips(notifWeekdaysEl, NOTIF_WEEKDAYS, notifWeekdaySelection, "weekday");
+    renderNotifChips(notifPeriodsEl, NOTIF_PERIODS, notifPeriodSelection, "period");
+    renderNotifStatus(settings);
+    renderNotifSummary(data);
+    syncNotifVisibility();
+    notifFeedback.hidden = true;
+  }
+
+  async function loadNotifications(tableId) {
+    if (!tableId) return;
+    blockNotifications.hidden = false;
+    notifSummaryEl.innerHTML = `<p class="notif-loading">Carregando notificações...</p>`;
+    try {
+      const { notifications } = await App.api(`/api/notifications/${tableId}`);
+      applyNotifications(notifications);
+    } catch (error) {
+      notifSummaryEl.innerHTML = `<p class="notif-loading is-error">${App.escape(error.message)}</p>`;
+    }
+  }
+
+  function collectNotifications() {
+    return {
+      enabled: notifEnabled.checked,
+      schedule_mode: notifMode.value,
+      frequency: notifFrequency.value,
+      weekdays: [...notifWeekdaySelection],
+      fixed_periods: [...notifPeriodSelection],
+      morning_time: notifTimeManha.value || "09:00",
+      afternoon_time: notifTimeTarde.value || "14:00",
+      evening_time: notifTimeNoite.value || "19:00"
+    };
+  }
+
+  async function saveNotifications() {
+    if (!current || !notificationsState) return;
+    const body = collectNotifications();
+    if (body.frequency === "weekdays" && !body.weekdays.length) {
+      notifFeedbackMessage("Selecione ao menos um dia da semana.", "error");
+      return;
+    }
+    if (body.schedule_mode === "fixed" && !body.fixed_periods.length) {
+      notifFeedbackMessage("Selecione ao menos um período para os horários fixos.", "error");
+      return;
+    }
+    notifSaveBtn.disabled = true;
+    notifSaveBtn.textContent = "Salvando...";
+    try {
+      const { notifications } = await App.api(`/api/notifications/${current.id}`, { method: "PUT", body });
+      applyNotifications(notifications);
+      notifFeedbackMessage("Configuração salva.", "success");
+      App.toast("Notificações atualizadas!");
+    } catch (error) {
+      notifFeedbackMessage(error.message, "error");
+    } finally {
+      notifSaveBtn.disabled = false;
+      notifSaveBtn.textContent = "Salvar configuração";
+    }
+  }
+
+  async function notificationAction(action) {
+    if (!current) return;
+    try {
+      const { notifications } = await App.api(`/api/notifications/${current.id}/status`, {
+        method: "POST",
+        body: { action }
+      });
+      applyNotifications(notifications);
+      if (action === "pause") App.toast("Notificações pausadas.");
+      if (action === "resume") App.toast("Notificações retomadas.");
+      if (action === "disable") App.toast("Notificações desativadas.");
+    } catch (error) {
+      notifFeedbackMessage(error.message, "error");
+    }
+  }
+
+  function historyStatusPill(status) {
+    const label = status === "sent" ? "Enviada"
+      : status === "failed" ? "Falhou"
+        : status === "processing" ? "Processando"
+          : status === "cancelled" ? "Cancelada" : "Pendente";
+    const kind = status === "sent" ? "" : status === "failed" ? " red" : " gray";
+    return `<span class="pill${kind}">${label}</span>`;
+  }
+
+  function renderHistoryItems(items) {
+    if (!items.length) {
+      return `<p class="notif-loading">Nenhum envio encontrado para os filtros escolhidos.</p>`;
+    }
+    return items.map((item) => `
+      <article class="history-item">
+        <div class="history-head">
+          <strong>${App.escape(item.stage_label || item.stage)}</strong>
+          ${historyStatusPill(item.status)}
+        </div>
+        <div class="history-meta">
+          ${App.escape(formatDateTime(item.created_at))} · ${App.escape(item.period_label || item.period)}
+          · ${item.attempt_count} tentativa(s)
+          ${item.message_source === "ai" ? " · texto por IA" : " · texto padrão"}
+        </div>
+        ${item.error ? `<p class="history-error">${App.escape(item.error)}${item.unknown_result ? " · resultado desconhecido, sem reenvio automático" : ""}</p>` : ""}
+        ${item.message ? `<details class="history-details"><summary>Ver mensagem</summary><pre>${App.escape(item.message)}</pre></details>` : ""}
+      </article>`).join("");
+  }
+
+  function openNotificationHistory() {
+    if (!current) return;
+    const overlay = buildModal(`
+      <h3 class="modal-title">Histórico de notificações</h3>
+      <p class="modal-message">Acompanhe as tentativas dos envios automáticos deste evento.</p>
+      <div class="history-filters">
+        <label class="field"><span>Situação</span>
+          <select id="history-status">
+            <option value="">Todas</option>
+            <option value="sent">Enviadas</option>
+            <option value="failed">Falhas</option>
+            <option value="processing">Processando</option>
+            <option value="pending">Pendentes</option>
+            <option value="cancelled">Canceladas</option>
+          </select>
+        </label>
+        <label class="field"><span>De</span><input type="date" id="history-from"></label>
+        <label class="field"><span>Até</span><input type="date" id="history-to"></label>
+      </div>
+      <div class="history-list" id="history-list"><p class="notif-loading">Carregando histórico...</p></div>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-role="close">Fechar</button>
+        <button class="btn btn-primary" type="button" data-role="filter">Filtrar</button>
+      </div>`);
+    const modal = overlay.querySelector(".modal");
+    const list = modal.querySelector("#history-list");
+
+    async function loadHistory() {
+      const params = new URLSearchParams();
+      const status = modal.querySelector("#history-status").value;
+      const from = modal.querySelector("#history-from").value;
+      const to = modal.querySelector("#history-to").value;
+      if (status) params.set("status", status);
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      list.innerHTML = `<p class="notif-loading">Carregando histórico...</p>`;
+      try {
+        const { deliveries } = await App.api(`/api/notifications/${current.id}/history?${params.toString()}`);
+        list.innerHTML = renderHistoryItems(deliveries);
+      } catch (error) {
+        list.innerHTML = `<p class="notif-loading is-error">${App.escape(error.message)}</p>`;
+      }
+    }
+
+    modal.querySelector('[data-role="filter"]').addEventListener("click", loadHistory);
+    modal.querySelector('[data-role="close"]').addEventListener("click", () => overlay.remove());
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) {
+        overlay.remove();
+      }
+    });
+    loadHistory();
+  }
+
+  notifWeekdaysEl.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-notif-type]");
+    if (!chip) return;
+    const value = Number(chip.dataset.value);
+    if (notifWeekdaySelection.has(value)) notifWeekdaySelection.delete(value);
+    else notifWeekdaySelection.add(value);
+    renderNotifChips(notifWeekdaysEl, NOTIF_WEEKDAYS, notifWeekdaySelection, "weekday");
+  });
+
+  notifPeriodsEl.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-notif-type]");
+    if (!chip) return;
+    const value = chip.dataset.value;
+    if (notifPeriodSelection.has(value)) notifPeriodSelection.delete(value);
+    else notifPeriodSelection.add(value);
+    renderNotifChips(notifPeriodsEl, NOTIF_PERIODS, notifPeriodSelection, "period");
+  });
+
+  notifMode.addEventListener("change", syncNotifVisibility);
+  notifFrequency.addEventListener("change", syncNotifVisibility);
+  notifSaveBtn.addEventListener("click", saveNotifications);
+  notifPauseBtn.addEventListener("click", () => {
+    notificationAction(notificationsState?.settings?.paused ? "resume" : "pause");
+  });
+  notifDisableBtn.addEventListener("click", async () => {
+    const ok = await App.confirm("As notificações deste evento deixarão de ser enviadas até você ativá-las novamente.", {
+      title: "Desativar notificações?",
+      confirmLabel: "Desativar",
+      danger: true
+    });
+    if (!ok) return;
+    notificationAction("disable");
+  });
+  notifHistoryBtn.addEventListener("click", openNotificationHistory);
+
   function updateBulkCount() {
     const names = form.elements.participants_bulk.value.split("\n").map((name) => name.trim()).filter(Boolean);
     bulkCount.textContent = "Um nome por linha.";
@@ -1177,6 +1538,8 @@
     blockManage.hidden = true;
     blockLocation.hidden = true;
     blockBuffet.hidden = true;
+    blockNotifications.hidden = true;
+    notificationsState = null;
     participantsMeta.hidden = false;
     deleteBtn.hidden = true;
     fillForm(null);
@@ -1195,6 +1558,7 @@
       blockManage.hidden = false;
       blockLocation.hidden = false;
       blockBuffet.hidden = false;
+      blockNotifications.hidden = false;
       participantsMeta.hidden = false;
       deleteBtn.hidden = false;
       fillForm(table);
@@ -1203,6 +1567,7 @@
       renderGallery(table.images);
       resetBuffetForm();
       renderBuffet(table.buffet || []);
+      loadNotifications(table.id);
       openEditor();
     } catch (error) {
       App.toast(error.message);
@@ -1454,6 +1819,7 @@
     return {
       title: f.title.value.trim(),
       subtitle: f.subtitle.value.trim(),
+      event_status: f.event_status.value,
       installment_label: f.installment_label.value.trim() || "1ª PARCELA",
       installment_due: f.installment_due.value.trim(),
       installment_cents: reais(f.installment_reais.value, 5000),

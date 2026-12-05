@@ -133,6 +133,23 @@ ALTER TABLE payment_tables ADD COLUMN IF NOT EXISTS location_url text NOT NULL D
 -- Contador de visitas da página pública.
 ALTER TABLE payment_tables ADD COLUMN IF NOT EXISTS visits integer NOT NULL DEFAULT 0;
 
+-- Situação do evento. Eventos antigos continuam ativos; as notificações só são
+-- enviadas enquanto o evento estiver "active" e houver pendentes.
+ALTER TABLE payment_tables ADD COLUMN IF NOT EXISTS event_status text NOT NULL DEFAULT 'active';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'payment_tables_event_status_check'
+       AND conrelid = 'payment_tables'::regclass
+  ) THEN
+    ALTER TABLE payment_tables
+      ADD CONSTRAINT payment_tables_event_status_check
+      CHECK (event_status IN ('active', 'completed', 'cancelled'));
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS table_images (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   table_id   uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
@@ -195,3 +212,123 @@ BEGIN
     ALTER TABLE payment_tables RENAME COLUMN rental_total_cents TO total_goal_cents;
   END IF;
 END $$;
+
+-- ---------------------------------------------------------------------------
+-- Notificações automáticas por evento
+--
+-- A configuração é individual por evento e nasce desativada. Eventos antigos
+-- continuam exatamente como estavam: o agendador só enxerga linhas com
+-- `enabled = true`.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS event_notification_settings (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_id            uuid NOT NULL UNIQUE REFERENCES payment_tables(id) ON DELETE CASCADE,
+  enabled             boolean NOT NULL DEFAULT false,
+  paused              boolean NOT NULL DEFAULT false,
+  -- rotation = um envio por dia alternando manhã/tarde/noite
+  -- fixed    = envia nos períodos marcados, nos horários configurados
+  schedule_mode       text NOT NULL DEFAULT 'rotation',
+  -- daily = todos os dias; weekdays = somente os dias marcados
+  frequency           text NOT NULL DEFAULT 'daily',
+  weekdays            integer[] NOT NULL DEFAULT ARRAY[0,1,2,3,4,5,6]::integer[],
+  fixed_periods       text[] NOT NULL DEFAULT ARRAY['manha','tarde','noite']::text[],
+  morning_time        time NOT NULL DEFAULT '09:00',
+  afternoon_time      time NOT NULL DEFAULT '14:00',
+  evening_time        time NOT NULL DEFAULT '19:00',
+  -- Etapas da contagem regressiva (dias antes). 0 = dia do vencimento.
+  -- Após o vencimento o envio é diário enquanto houver pendentes.
+  reminder_days       integer[] NOT NULL DEFAULT ARRAY[7,5,3,2,1,0]::integer[],
+  timezone            text NOT NULL DEFAULT 'America/Sao_Paulo',
+  -- Primeiro dia do rodízio (manhã). Definido ao ativar as notificações.
+  rotation_anchor_date date,
+  last_run_at         timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'event_notification_settings_mode_check'
+       AND conrelid = 'event_notification_settings'::regclass
+  ) THEN
+    ALTER TABLE event_notification_settings
+      ADD CONSTRAINT event_notification_settings_mode_check
+      CHECK (schedule_mode IN ('rotation', 'fixed'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'event_notification_settings_frequency_check'
+       AND conrelid = 'event_notification_settings'::regclass
+  ) THEN
+    ALTER TABLE event_notification_settings
+      ADD CONSTRAINT event_notification_settings_frequency_check
+      CHECK (frequency IN ('daily', 'weekdays'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS event_notification_settings_enabled_idx
+  ON event_notification_settings (enabled, paused)
+  WHERE enabled = true AND paused = false;
+
+-- Histórico persistente de tentativas. A chave lógica `dedupe_key` garante
+-- idempotência mesmo com duas instâncias do agendador rodando ao mesmo tempo.
+CREATE TABLE IF NOT EXISTS event_notification_deliveries (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_id             uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
+  dedupe_key           text NOT NULL UNIQUE,
+  scheduled_date       date NOT NULL,
+  period               text NOT NULL,
+  stage                text NOT NULL,
+  status               text NOT NULL DEFAULT 'pending',
+  message              text NOT NULL DEFAULT '',
+  message_source       text NOT NULL DEFAULT 'fallback',
+  ai_error             text NOT NULL DEFAULT '',
+  participants_active  integer NOT NULL DEFAULT 0,
+  participants_paid    integer NOT NULL DEFAULT 0,
+  participants_pending integer NOT NULL DEFAULT 0,
+  received_cents       integer NOT NULL DEFAULT 0,
+  pending_cents        integer NOT NULL DEFAULT 0,
+  attempt_count        integer NOT NULL DEFAULT 0,
+  crm_idempotency_key  uuid NOT NULL DEFAULT gen_random_uuid(),
+  crm_execution_id     text,
+  crm_message_id       text,
+  unknown_result       boolean NOT NULL DEFAULT false,
+  error                text NOT NULL DEFAULT '',
+  next_attempt_at      timestamptz,
+  started_at           timestamptz,
+  finished_at          timestamptz,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now()
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'event_notification_deliveries_status_check'
+       AND conrelid = 'event_notification_deliveries'::regclass
+  ) THEN
+    ALTER TABLE event_notification_deliveries
+      ADD CONSTRAINT event_notification_deliveries_status_check
+      CHECK (status IN ('pending', 'processing', 'sent', 'failed', 'cancelled'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'event_notification_deliveries_period_check'
+       AND conrelid = 'event_notification_deliveries'::regclass
+  ) THEN
+    ALTER TABLE event_notification_deliveries
+      ADD CONSTRAINT event_notification_deliveries_period_check
+      CHECK (period IN ('manha', 'tarde', 'noite'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS event_notification_deliveries_table_idx
+  ON event_notification_deliveries (table_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS event_notification_deliveries_status_idx
+  ON event_notification_deliveries (status, scheduled_date);
+CREATE INDEX IF NOT EXISTS event_notification_deliveries_retry_idx
+  ON event_notification_deliveries (status, next_attempt_at)
+  WHERE status = 'failed' AND next_attempt_at IS NOT NULL;

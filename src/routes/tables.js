@@ -54,9 +54,11 @@ function sanitizeUrl(value, fallback = "") {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EVENT_STATUSES = ["active", "completed", "cancelled"];
 
 function sanitizeFields(body, existing = {}) {
   const pick = (key, fallback = "") => (body[key] === undefined ? fallback : String(body[key]).trim());
+  const requestedStatus = pick("event_status", existing.event_status || "active");
   return {
     title: pick("title", existing.title || "").slice(0, 80),
     subtitle: pick("subtitle", existing.subtitle ?? "").slice(0, 80),
@@ -71,7 +73,10 @@ function sanitizeFields(body, existing = {}) {
     location_url: sanitizeUrl(body.location_url, existing.location_url ?? ""),
     allow_public_edit: body.allow_public_edit === undefined
       ? existing.allow_public_edit ?? true
-      : Boolean(body.allow_public_edit)
+      : Boolean(body.allow_public_edit),
+    event_status: EVENT_STATUSES.includes(requestedStatus)
+      ? requestedStatus
+      : (existing.event_status || "active")
   };
 }
 
@@ -154,6 +159,7 @@ function withStats(row) {
     location_address: row.location_address,
     location_url: row.location_url,
     allow_public_edit: row.allow_public_edit,
+    event_status: row.event_status || "active",
     visits: Number(row.visits ?? 0),
     total_participants: Number(row.total_participants ?? 0),
     paid_participants: Number(row.paid_participants ?? 0),
@@ -219,14 +225,15 @@ router.post("/", requireOwner, async (req, res, next) => {
       `INSERT INTO payment_tables
          (user_id, slug, title, subtitle, installment_label, installment_due,
           installment_cents, total_goal_cents, pix_name, pix_key, header_image,
-          location_address, location_url, allow_public_edit)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          location_address, location_url, allow_public_edit, event_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        RETURNING *`,
       [
         req.userId, slug, fields.title, fields.subtitle, fields.installment_label,
         fields.installment_due, fields.installment_cents, fields.total_goal_cents,
         fields.pix_name, fields.pix_key, fields.header_image,
-        fields.location_address, fields.location_url, fields.allow_public_edit
+        fields.location_address, fields.location_url, fields.allow_public_edit,
+        fields.event_status
       ]
     );
     const table = rows[0];
@@ -335,14 +342,14 @@ router.put("/:id", requireOwner, async (req, res, next) => {
           SET title=$1, subtitle=$2, installment_label=$3, installment_due=$4,
               installment_cents=$5, total_goal_cents=$6, pix_name=$7, pix_key=$8,
               header_image=$9, location_address=$10, location_url=$11,
-              allow_public_edit=$12, updated_at=now()
-        WHERE id=$13 AND user_id=$14
+              allow_public_edit=$12, event_status=$13, updated_at=now()
+        WHERE id=$14 AND user_id=$15
         RETURNING *`,
       [
         fields.title, fields.subtitle, fields.installment_label, fields.installment_due,
         fields.installment_cents, fields.total_goal_cents, fields.pix_name, fields.pix_key,
         fields.header_image, fields.location_address, fields.location_url,
-        fields.allow_public_edit, req.params.id, req.userId
+        fields.allow_public_edit, fields.event_status, req.params.id, req.userId
       ]
     );
     const participants = await loadParticipants(req.params.id);

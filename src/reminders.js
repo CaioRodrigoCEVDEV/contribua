@@ -335,9 +335,24 @@ export function periodForRotation(anchorKey, dateKey, frequency = "daily", weekd
   return PERIODS[rotationIndex(anchorKey, dateKey, frequency, weekdays)];
 }
 
+/*
+ * O período é "manha"/"tarde"/"noite", mas as colunas do banco (e o payload
+ * da API) usam "morning_time"/"afternoon_time"/"evening_time". Manter o mapa
+ * explícito evita que o agendador ignore o horário escolhido pelo usuário e
+ * caia sempre no padrão.
+ */
+const PERIOD_TIME_FIELDS = Object.freeze({
+  manha: "morning_time",
+  tarde: "afternoon_time",
+  noite: "evening_time"
+});
+
 export function slotTimeForPeriod(config = {}, period) {
-  const key = `${period}_time`;
-  return normalizeTime(config[key], DEFAULT_PERIOD_TIMES[period]);
+  const field = PERIOD_TIME_FIELDS[period];
+  const fallback = DEFAULT_PERIOD_TIMES[period];
+  if (!field) return normalizeTime("", fallback);
+  const value = config[field] || config[`${period}_time`];
+  return normalizeTime(value, fallback);
 }
 
 function withinSlotWindow(nowMinutes, slotTime, graceMinutes) {

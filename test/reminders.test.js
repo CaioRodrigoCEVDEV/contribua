@@ -16,6 +16,7 @@ import {
   periodForRotation,
   resolveReminderStage,
   rotationIndex,
+  slotTimeForPeriod,
   stageLabel,
   weekdayOfKey
 } from "../src/reminders.js";
@@ -159,6 +160,43 @@ test("janela de horário fixo respeita o horário e a tolerância", () => {
   assert.deepEqual(duePeriodsAt({ ...config, fixed_periods: ["noite"] }, "2026-12-17", 9 * 60, 20), []);
 });
 
+test("mapeia cada período para a coluna de horário configurada", () => {
+  const config = {
+    morning_time: "08:30",
+    afternoon_time: "14:15",
+    evening_time: "20:45"
+  };
+  assert.equal(slotTimeForPeriod(config, "manha"), "08:30");
+  assert.equal(slotTimeForPeriod(config, "tarde"), "14:15");
+  assert.equal(slotTimeForPeriod(config, "noite"), "20:45");
+  assert.equal(slotTimeForPeriod({}, "manha"), "09:00");
+  assert.equal(slotTimeForPeriod({}, "tarde"), "14:00");
+  assert.equal(slotTimeForPeriod({}, "noite"), "19:00");
+});
+
+test("janela de horário fixo usa o horário escolhido pelo usuário", () => {
+  const config = {
+    schedule_mode: "fixed",
+    frequency: "daily",
+    weekdays: [0, 1, 2, 3, 4, 5, 6],
+    fixed_periods: ["manha", "tarde", "noite"],
+    morning_time: "08:30",
+    afternoon_time: "14:15",
+    evening_time: "20:45"
+  };
+  assert.deepEqual(duePeriodsAt(config, "2026-12-17", 8 * 60 + 30, 5), [
+    { period: "manha", time: "08:30" }
+  ]);
+  // 09:00 é o padrão antigo; não pode casar quando o usuário escolheu 08:30.
+  assert.deepEqual(duePeriodsAt(config, "2026-12-17", 9 * 60, 5), []);
+  assert.deepEqual(duePeriodsAt(config, "2026-12-17", 14 * 60 + 15, 0), [
+    { period: "tarde", time: "14:15" }
+  ]);
+  assert.deepEqual(duePeriodsAt(config, "2026-12-17", 20 * 60 + 45, 0), [
+    { period: "noite", time: "20:45" }
+  ]);
+});
+
 test("calcula a próxima execução teórica a partir do vencimento", () => {
   const config = {
     enabled: true,
@@ -186,6 +224,31 @@ test("calcula a próxima execução teórica a partir do vencimento", () => {
     timeZone: "America/Sao_Paulo"
   });
   assert.equal(disabled, null);
+});
+
+test("próxima execução teórica usa o horário configurado", () => {
+  const config = {
+    enabled: true,
+    paused: false,
+    schedule_mode: "fixed",
+    frequency: "daily",
+    weekdays: [0, 1, 2, 3, 4, 5, 6],
+    fixed_periods: ["manha"],
+    morning_time: "08:30",
+    afternoon_time: "14:15",
+    evening_time: "20:45",
+    reminder_days: DEFAULT_REMINDER_DAYS,
+    rotation_anchor_date: "2026-12-20"
+  };
+  const now = new Date("2026-12-20T10:00:00Z"); // 07:00 em SP, faltam 4 dias
+  const next = nextScheduledRun(config, {
+    dueDateKey: "2026-12-24",
+    now,
+    timeZone: "America/Sao_Paulo"
+  });
+  assert.equal(next.date, "2026-12-21"); // faltam 3 dias
+  assert.equal(next.period, "manha");
+  assert.equal(next.time, "08:30");
 });
 
 test("formata datas para o padrão brasileiro", () => {

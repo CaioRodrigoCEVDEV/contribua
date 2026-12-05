@@ -263,6 +263,38 @@ test("envia à tarde e à noite apenas nos horários configurados", async () => 
   assert.match([...nightStore.deliveries.values()][0].message, /Boa noite/);
 });
 
+test("respeita o horário configurado pelo usuário, não o horário padrão", async () => {
+  const event = makeEvent({
+    schedule_mode: "fixed",
+    fixed_periods: ["manha"],
+    morning_time: "10:30"
+  });
+
+  const defaultStore = createFakeStore([event], { "table-1": participants() });
+  const defaultCrm = createCrm(successHandler);
+  const atDefaultTime = await runNotificationSweep({
+    ...baseOptions,
+    now: new Date("2026-12-17T12:00:00Z"), // 09:00 em SP (padrão antigo)
+    store: defaultStore,
+    crmSend: defaultCrm.crmSend
+  });
+  assert.equal(atDefaultTime.sent, 0);
+  assert.equal(defaultCrm.calls.length, 0);
+  assert.equal(defaultStore.deliveries.size, 0);
+
+  const customStore = createFakeStore([event], { "table-1": participants() });
+  const customCrm = createCrm(successHandler);
+  const atCustomTime = await runNotificationSweep({
+    ...baseOptions,
+    now: new Date("2026-12-17T13:30:00Z"), // 10:30 em SP
+    store: customStore,
+    crmSend: customCrm.crmSend
+  });
+  assert.equal(atCustomTime.sent, 1);
+  assert.equal(customCrm.calls.length, 1);
+  assert.equal([...customStore.deliveries.values()][0].period, "manha");
+});
+
 test("rodízio escolhe o período do dia conforme o primeiro dia configurado", async () => {
   const event = makeEvent({ schedule_mode: "rotation", rotation_anchor_date: "2026-12-17" });
   const store = createFakeStore([event], { "table-1": participants() });

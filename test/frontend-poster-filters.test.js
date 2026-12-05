@@ -47,6 +47,7 @@ test("resumo conta desistentes pagos usando a regra financeira existente", () =>
   assert.equal(summary.active_pending, 11);
   assert.equal(summary.withdrawn_paid, 1);
   assert.equal(summary.withdrawn_pending, 1);
+  assert.equal(summary.paid_all, 5);
 });
 
 test("cada indicador filtra exatamente o subconjunto esperado", () => {
@@ -58,6 +59,20 @@ test("cada indicador filtra exatamente o subconjunto esperado", () => {
   assert.equal(count(participants, "active_paid"), 4);
   assert.equal(count(participants, "active_pending"), 11);
   assert.equal(count(participants, "withdrawn_paid"), 1);
+  assert.equal(count(participants, "paid_all"), 5);
+});
+
+test("pagos (ativos + desistentes) reúne os dois grupos de pagantes", () => {
+  const paidAll = filterParticipants(scenario(), "paid_all");
+
+  assert.equal(paidAll.length, 5);
+  assert.equal(paidAll.every((p) => p.paid), true);
+  assert.equal(paidAll.filter((p) => p.participation_status === "active").length, 4);
+  assert.equal(paidAll.filter((p) => p.participation_status === "withdrawn").length, 1);
+  assert.deepEqual(
+    paidAll.map((p) => p.id),
+    ["p0", "p1", "p2", "p3", "p4"]
+  );
 });
 
 test("desistentes inclui pagos e pendentes", () => {

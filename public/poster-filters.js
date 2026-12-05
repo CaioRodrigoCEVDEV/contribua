@@ -15,6 +15,7 @@
   const FILTER_ACTIVE_PAID = "active_paid";
   const FILTER_ACTIVE_PENDING = "active_pending";
   const FILTER_WITHDRAWN_PAID = "withdrawn_paid";
+  const FILTER_PAID_ALL = "paid_all";
 
   function participationStatus(participant) {
     return participant && participant.participation_status === "withdrawn"
@@ -38,7 +39,9 @@
     ),
     [FILTER_WITHDRAWN_PAID]: (participant) => (
       participationStatus(participant) === "withdrawn" && isPaid(participant)
-    )
+    ),
+    // Pagamentos realizados, somando ativos e desistentes.
+    [FILTER_PAID_ALL]: (participant) => isPaid(participant)
   });
 
   function normalizeFilter(filter) {
@@ -58,6 +61,7 @@
     FILTER_ACTIVE_PAID,
     FILTER_ACTIVE_PENDING,
     FILTER_WITHDRAWN_PAID,
+    FILTER_PAID_ALL,
     normalizeFilter,
     filterParticipants
   };

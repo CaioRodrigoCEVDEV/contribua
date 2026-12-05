@@ -59,6 +59,7 @@
     setText("withdrawn-count", summary.withdrawn);
     setText("withdrawn-paid-count", summary.withdrawn_paid ?? 0);
     setText("paid-count", summary.paid);
+    setText("paid-all-count", summary.paid_all ?? 0);
     setText("pending-count", summary.pending);
     setText("total-count", summary.total);
     setText("received-total", App.money(summary.received_cents));

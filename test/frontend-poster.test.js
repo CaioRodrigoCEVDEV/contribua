@@ -26,10 +26,11 @@ test("exibe barra de progresso acessível no resumo público", async () => {
 
 test("indicadores do resumo filtram a tabela de participantes", async () => {
   const html = await readFile(join(root, "public", "poster.html"), "utf8");
-  for (const filter of ["active", "withdrawn", "withdrawn_paid", "active_paid", "active_pending", "all"]) {
+  for (const filter of ["active", "withdrawn", "withdrawn_paid", "active_paid", "active_pending", "paid_all", "all"]) {
     assert.match(html, new RegExp(`data-filter="${filter}"`), filter);
   }
   assert.match(html, /id="withdrawn-paid-count"/);
+  assert.match(html, /id="paid-all-count"/);
   assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>[\s\S]*?Total cadastrado/);
   assert.match(html, /id="participants-empty"/);
   assert.match(html, /Nenhum participante encontrado para este filtro/);
@@ -43,9 +44,11 @@ test("indicadores do resumo filtram a tabela de participantes", async () => {
   assert.match(js, /button\.setAttribute\("aria-pressed", String\(selected\)\)/);
   assert.match(js, /participantsEmpty\.hidden = visible\.length !== 0/);
   assert.match(js, /setText\("withdrawn-paid-count"/);
+  assert.match(js, /setText\("paid-all-count"/);
 
   const filters = await readFile(join(root, "public", "poster-filters.js"), "utf8");
   assert.match(filters, /FILTER_WITHDRAWN_PAID/);
+  assert.match(filters, /FILTER_PAID_ALL/);
   assert.match(filters, /participation_status === "withdrawn"/);
   assert.match(filters, /filterParticipants/);
   assert.match(filters, /list\.filter/);

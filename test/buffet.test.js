@@ -251,7 +251,7 @@ test("editor oferece seção de buffet com foto e reservas", async () => {
   assert.doesNotMatch(css, /\.buffet-admin-progress/);
 });
 
-test("título do evento fica acima do buffet e pagamentos no final", async () => {
+test("título do evento fica acima de pagamentos e buffet fecha a página", async () => {
   const html = await readFile(join(root, "public", "poster.html"), "utf8");
   assert.match(html, /id="buffet"/);
   assert.match(html, /id="buffet-groups"/);
@@ -263,7 +263,8 @@ test("título do evento fica acima do buffet e pagamentos no final", async () =>
   assert.ok(stageIndex >= 0 && buffetIndex > stageIndex, "título/hero deve vir antes do buffet");
   const paymentIndex = html.indexOf('id="payment-section"');
   const dashboardIndex = html.indexOf('class="dashboard"');
-  assert.ok(paymentIndex > buffetIndex, "buffet deve vir antes da seção de pagamentos");
+  assert.ok(paymentIndex > stageIndex, "pagamentos devem vir depois do título/hero");
+  assert.ok(buffetIndex > paymentIndex, "buffet deve vir depois da seção de pagamentos");
   assert.ok(dashboardIndex > paymentIndex, "tabela deve ficar dentro da seção de pagamentos");
 
   const js = await readFile(join(root, "public", "poster.js"), "utf8");

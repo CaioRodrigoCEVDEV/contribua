@@ -61,6 +61,24 @@ test("participantes ficam legíveis no card escuro do mobile", async () => {
   assert.match(css, /\[data-theme="dark"\]\s+\.payment-section\s+\.summary\s+\.mini-icon\s+svg\s*\{[^}]*stroke:\s*#eef6f2/);
 });
 
+test("buffet é a última seção, depois de pagamentos", async () => {
+  const html = await readFile(join(root, "public", "poster.html"), "utf8");
+
+  const payment = html.indexOf('id="payment-section"');
+  const buffet = html.indexOf('id="buffet"');
+  assert.ok(payment > -1, "a página pública precisa ter a seção de pagamentos");
+  assert.ok(buffet > -1, "a página pública precisa ter a seção do buffet");
+  assert.ok(
+    buffet > payment,
+    "a seção do buffet deve vir depois da seção de pagamentos"
+  );
+
+  // A seção do buffet deve ser a última seção de conteúdo antes dos overlays.
+  const lightbox = html.indexOf('id="lightbox"');
+  assert.ok(lightbox > buffet, "o buffet deve ficar antes do lightbox");
+  assert.doesNotMatch(html.slice(buffet, lightbox), /<section\b/);
+});
+
 test("local e pagamentos usam o mesmo card sutil do buffet", async () => {
   const html = await readFile(join(root, "public", "poster.html"), "utf8");
   const css = await readFile(join(root, "public", "poster.css"), "utf8");

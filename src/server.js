@@ -146,6 +146,29 @@ app.listen(port, () => {
 });
 
 /*
+ * Aviso de schema desatualizado. Se o deploy atualizou o código mas a migração
+ * não rodou (ou falhou), o painel responde 500 em colunas novas como
+ * `payment_tables.event_status`. Sem este aviso, o erro só aparece no meio de
+ * uma requisição, sem dizer o que fazer.
+ */
+async function warnIfSchemaOutdated() {
+  try {
+    await pool.query("SELECT event_status FROM payment_tables LIMIT 0");
+    await pool.query("SELECT 1 FROM event_notification_settings LIMIT 0");
+    await pool.query("SELECT 1 FROM event_notification_deliveries LIMIT 0");
+  } catch (error) {
+    if (error?.code === "42703" || error?.code === "42P01") {
+      console.error(
+        "[startup] Schema do banco desatualizado. Rode `npm run migrate` e reinicie o processo. Detalhe:",
+        error.message
+      );
+    }
+  }
+}
+
+warnIfSchemaOutdated();
+
+/*
  * Serviço de notificações embutido no processo principal.
  * Roda por padrão em todos os ambientes; NOTIFICATIONS_INLINE=false desliga.
  */

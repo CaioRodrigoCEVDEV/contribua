@@ -34,7 +34,12 @@ npm ci --omit=dev
 
 # 3. Migrações do banco (o Postgres é externo ao docker-compose)
 echo "==> Aplicando migrações"
-npm run migrate
+if ! npm run migrate; then
+  echo "==> FALHA NA MIGRAÇÃO." >&2
+  echo "==> O código novo já está no disco, mas o PM2 continua rodando a versão anterior." >&2
+  echo "==> Corrija o acesso ao banco (veja as dicas acima), rode 'npm run migrate' e então 'pm2 restart contribua'." >&2
+  exit 1
+fi
 
 # 4. (Re)sobe a aplicação com PM2
 if ! command -v pm2 >/dev/null 2>&1; then

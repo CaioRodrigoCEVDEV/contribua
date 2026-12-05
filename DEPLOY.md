@@ -40,6 +40,19 @@ postgres://contribua:uma-senha-forte@127.0.0.1:5432/contribua
 ```
 
 > O schema (tabelas) é criado pelo próprio deploy com `npm run migrate`.
+>
+> **pgcrypto:** o schema usa `gen_random_uuid()`. No PostgreSQL 13+ a extensão
+> `pgcrypto` é *trusted* e o próprio dono do banco consegue criá-la. Em versões
+> anteriores (ex.: PostgreSQL 10–12), rode uma vez como superusuário:
+>
+> ```sql
+> \c contribua
+> CREATE EXTENSION IF NOT EXISTS pgcrypto;
+> ```
+>
+> Se a migração falhar, o deploy é interrompido e o PM2 continua na versão
+> anterior. Corrija o acesso, rode `npm run migrate` e depois
+> `pm2 restart contribua`.
 
 ## 3. Primeira instalação (manual)
 
@@ -211,3 +224,41 @@ Certifique-se de que o `deploy.sh` tem permissão de execução:
 ```bash
 chmod +x deploy.sh
 ```
+
+## 10. Problemas comuns
+
+### A aplicação abre, mas criar/editar evento retorna "Erro interno do servidor"
+
+Sintoma clássico de **schema não aplicado**. O código novo consulta colunas que a
+migração cria (por exemplo `payment_tables.event_status` e as tabelas
+`event_notification_*`). Se `npm run migrate` não rodou ou falhou, o Postgres
+responde `column ... does not exist` e o painel mostra erro 500.
+
+Confira nos logs:
+
+```bash
+pm2 logs contribua --lines 100
+```
+
+E rode a migração manualmente:
+
+```bash
+npm run migrate
+pm2 restart contribua
+```
+
+### A migração falha com "permission denied" ou "must be owner of"
+
+- O usuário da `DATABASE_URL` precisa ser **dono** das tabelas (ou ter privilégio
+  para criá-las e alterá-las).
+- Em PostgreSQL anterior à versão 13, `CREATE EXTENSION pgcrypto` exige
+  superusuário. Rode uma vez:
+  `CREATE EXTENSION IF NOT EXISTS pgcrypto;`
+- Se as tabelas foram criadas por outro usuário, ajuste o dono:
+  `ALTER TABLE payment_tables OWNER TO contribua;` (repita para as demais).
+
+### Notificações salvas, mas o horário exibido/executado é outro
+
+Confirme que o servidor foi reiniciado após o deploy (`pm2 restart contribua`).
+O horário configurado é lido das colunas `morning_time`, `afternoon_time` e
+`evening_time`; a interface mostra o próximo envio com base nelas.

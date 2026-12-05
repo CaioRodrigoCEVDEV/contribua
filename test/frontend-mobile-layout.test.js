@@ -9,7 +9,7 @@ const root = join(here, "..");
 
 function ruleBody(css, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, "m").exec(css);
+  const match = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, "m").exec(css);
   return match ? match[1] : "";
 }
 
@@ -76,4 +76,34 @@ test("a mensagem do WhatsApp usa o modal padrão e seguro", async () => {
   const js = await readFile(join(root, "public", "dashboard.js"), "utf8");
   assert.match(js, /overlay\.className = "modal-overlay"/);
   assert.match(js, /class="modal modal-wide"/);
+});
+
+test("o editor de gerenciamento abre em tela cheia no desktop e no celular", async () => {
+  const css = await readFile(join(root, "public", "platform.css"), "utf8");
+
+  const editor = ruleBody(css, ".editor");
+  assert.match(editor, /position:\s*fixed/);
+  assert.match(editor, /align-items:\s*stretch/);
+  assert.match(editor, /justify-content:\s*stretch/);
+  assert.match(editor, /padding:\s*0/);
+
+  const panel = ruleBody(css, ".editor-panel");
+  assert.match(panel, /max-width:\s*none/);
+  assert.match(panel, /height:\s*100%/);
+  assert.match(panel, /max-height:\s*none/);
+  assert.match(panel, /border-radius:\s*0/);
+
+  assert.match(ruleBody(css, ".editor-body > .form-section"), /max-width:\s*1440px/);
+  assert.match(ruleBody(css, ".form-section"), /border-radius:\s*18px/);
+});
+
+test("a seção de notificações oferece etapas opcionais e prévia rolável", async () => {
+  const html = await readFile(join(root, "public", "dashboard.html"), "utf8");
+  assert.match(html, /id="notif-stages"/);
+  assert.match(html, /id="notif-preview-list"/);
+
+  const css = await readFile(join(root, "public", "platform.css"), "utf8");
+  assert.match(ruleBody(css, ".preview-item pre"), /white-space:\s*pre-wrap/);
+  assert.match(ruleBody(css, ".preview-item pre"), /overflow-wrap:\s*anywhere/);
+  assert.match(ruleBody(css, ".preview-item summary > span:first-child"), /min-width:\s*0/);
 });

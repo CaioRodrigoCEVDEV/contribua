@@ -3,6 +3,7 @@ import { query as defaultQuery } from "../db.js";
 import { requireAuth, accountLoader, requireOwner } from "../auth.js";
 import { decryptSecret as defaultDecrypt } from "../crypto.js";
 import { summarizeParticipants } from "../finance.js";
+import { generateReminderContent } from "../notification-message.js";
 import notificationStore, { createNotificationStore } from "../notification-store.js";
 import {
   DEFAULT_REMINDER_DAYS,
@@ -10,6 +11,7 @@ import {
   PERIODS,
   PERIOD_LABELS,
   WEEKDAY_LABELS,
+  addDaysToKey,
   civilDayDifference,
   countdownLabel,
   formatDateKeyBr,
@@ -20,6 +22,7 @@ import {
   normalizeTime,
   normalizeWeekdays,
   parseCivilDate,
+  periodForRotation,
   resolveReminderStage,
   stageLabel
 } from "../reminders.js";
@@ -186,13 +189,27 @@ function normalizeSettingsBody(body, current) {
 
   if (body.reminder_days !== undefined) {
     if (!Array.isArray(body.reminder_days)) errors.push("Etapas da contagem inválidas.");
-    else {
-      next.reminder_days = normalizeReminderDays(body.reminder_days);
-      if (!next.reminder_days.length) errors.push("Selecione ao menos uma etapa da contagem.");
-    }
+    else next.reminder_days = normalizeReminderDays(body.reminder_days);
   }
 
   return { next, errors };
+}
+
+function previewLink(req, table) {
+  const requested = String(req.body?.origin || "").trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(requested)) return `${requested}/t/${table.slug}`;
+  const configured = String(process.env.PUBLIC_BASE_URL || process.env.APP_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  return /^https?:\/\//i.test(configured) ? `${configured}/t/${table.slug}` : "";
+}
+
+function previewPeriods(config, anchor, dateKey) {
+  if (config.schedule_mode === "fixed") {
+    const periods = normalizePeriods(config.fixed_periods);
+    return periods.length ? periods : ["manha"];
+  }
+  return [periodForRotation(anchor, dateKey, config.frequency, config.weekdays)];
 }
 
 export function createNotificationsRouter({
@@ -311,6 +328,117 @@ export function createNotificationsRouter({
         rotation_anchor_date: anchor
       });
       res.json({ notifications: await stateFor(table, settings) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/:tableId/preview", async (req, res, next) => {
+    try {
+      const table = await loadTable(req);
+      if (!table) return res.status(404).json({ error: "Evento não encontrado." });
+      const current = await store.ensureSettings(table.id);
+      if (!current) return res.status(500).json({ error: "Não foi possível carregar as notificações." });
+
+      const { next, errors } = normalizeSettingsBody(req.body || {}, current);
+      if (errors.length) return res.status(400).json({ error: errors[0], errors });
+
+      const due = parseCivilDate(table.installment_due);
+      if (!due) {
+        return res.json({
+          previews: [],
+          unavailable_reason: "Cadastre uma data de vencimento válida para ver a prévia."
+        });
+      }
+
+      const link = previewLink(req, table);
+      if (!table.pix_key || !table.pix_name) {
+        return res.json({
+          previews: [],
+          unavailable_reason: "Cadastre a chave PIX e o nome do recebedor para ver a prévia."
+        });
+      }
+      if (!link) {
+        return res.json({
+          previews: [],
+          unavailable_reason: "A URL pública do evento não está configurada."
+        });
+      }
+
+      const participants = await store.loadParticipants(table.id);
+      const summary = summarizeParticipants(participants, {
+        installmentCents: table.installment_cents,
+        totalGoalCents: table.total_goal_cents
+      });
+      if (summary.active_pending === 0 || summary.pending_cents <= 0) {
+        return res.json({
+          previews: [],
+          unavailable_reason: "Não há participantes ativos pendentes. Nenhuma cobrança será enviada."
+        });
+      }
+
+      const anchor = current.rotation_anchor_date
+        || localDateTimeParts(new Date(), next.timezone).dateKey;
+      const dataBase = {
+        eventName: [table.title, table.subtitle].filter(Boolean).join(" — ") || "nossa contribuição",
+        active: summary.active,
+        paid: summary.active_paid,
+        pending: summary.active_pending,
+        receivedCents: summary.received_cents,
+        pendingCents: summary.pending_cents
+      };
+
+      const previews = [];
+      const stages = [
+        ...normalizeReminderDays(next.reminder_days).map((days) => ({
+          stage: days === 0 ? "due" : `${days}d`,
+          daysUntil: days,
+          dateKey: addDaysToKey(due.key, -days)
+        })),
+        {
+          stage: "overdue",
+          daysUntil: -1,
+          dateKey: addDaysToKey(due.key, 1)
+        }
+      ];
+
+      for (const item of stages) {
+        for (const period of previewPeriods(next, anchor, item.dateKey)) {
+          try {
+            const content = await generateReminderContent({
+              data: {
+                ...dataBase,
+                stage: item.stage,
+                daysUntil: item.daysUntil,
+                period,
+                previousMessages: []
+              },
+              pixKey: table.pix_key,
+              pixName: table.pix_name,
+              link,
+              variant: Math.abs(item.daysUntil) + period.length,
+              previousMessages: [],
+              aiConfig: {}
+            });
+            previews.push({
+              stage: item.stage,
+              stage_label: stageLabel(item.stage),
+              days_until: item.daysUntil,
+              period,
+              period_label: PERIOD_LABELS[period],
+              message: content.message,
+              message_source: "preview"
+            });
+          } catch {
+            /* Uma etapa sem dados suficientes não impede as demais. */
+          }
+        }
+      }
+
+      res.json({
+        previews,
+        unavailable_reason: previews.length ? "" : "Não foi possível montar a prévia com os dados atuais."
+      });
     } catch (error) {
       next(error);
     }

@@ -90,6 +90,7 @@ test("resolve a etapa correta e não inventa etapa para dias não configurados",
   assert.equal(resolveReminderStage(8), null);
   assert.equal(resolveReminderStage(10, [10, 0])?.key, "10d");
   assert.deepEqual(normalizeReminderDays([7, 7, 0, 3, 999, -1]), [7, 3, 0]);
+  assert.deepEqual(normalizeReminderDays([]), []);
 });
 
 test("rótulos não exibem dias negativos nem quebram com data inválida", () => {
@@ -100,6 +101,7 @@ test("rótulos não exibem dias negativos nem quebram com data inválida", () =>
   assert.equal(countdownLabel(-9), "Venceu há 9 dias");
   assert.equal(countdownLabel(null), "Sem vencimento válido");
   assert.equal(stageLabel("7d"), "7 dias antes");
+  assert.equal(stageLabel("1d"), "1 dia antes");
   assert.equal(stageLabel("due"), "No dia do vencimento");
   assert.equal(stageLabel("overdue"), "Após o vencimento");
 });

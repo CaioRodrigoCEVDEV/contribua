@@ -229,6 +229,57 @@ test("valida e salva a configuração por evento", async () => {
   }
 });
 
+test("gera prévia das mensagens com etapas opcionais e dados reais", async () => {
+  const { server } = await makeServer();
+  try {
+    const preview = await jsonRequest(`${server.base}/api/notifications/${TABLE_A}/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...auth(USER_A) },
+      body: JSON.stringify({
+        origin: "https://contribua.test",
+        schedule_mode: "fixed",
+        frequency: "daily",
+        fixed_periods: ["manha"],
+        reminder_days: [7, 0]
+      })
+    });
+    assert.equal(preview.status, 200);
+    assert.equal(preview.data.unavailable_reason, "");
+    assert.deepEqual(preview.data.previews.map((item) => item.stage), ["7d", "due", "overdue"]);
+    for (const item of preview.data.previews) {
+      assert.match(item.message, /💰 PIX: maria@example\.com/);
+      assert.match(item.message, /👤 Recebedor: Maria/);
+      assert.match(item.message, /https:\/\/contribua\.test\/t\/evento-a/);
+      assert.equal(item.message.includes("Pessoa 1"), false);
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test("permite desmarcar todas as etapas antes do vencimento", async () => {
+  const { server } = await makeServer();
+  try {
+    const saved = await jsonRequest(`${server.base}/api/notifications/${TABLE_A}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...auth(USER_A) },
+      body: JSON.stringify({ enabled: true, reminder_days: [] })
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.data.notifications.settings.reminder_days, []);
+
+    const preview = await jsonRequest(`${server.base}/api/notifications/${TABLE_A}/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...auth(USER_A) },
+      body: JSON.stringify({ origin: "https://contribua.test" })
+    });
+    assert.equal(preview.status, 200);
+    assert.deepEqual(preview.data.previews.map((item) => item.stage), ["overdue"]);
+  } finally {
+    await server.close();
+  }
+});
+
 test("pausa, retoma e desativa sem apagar o histórico", async () => {
   const { server, notificationStore } = await makeServer();
   try {

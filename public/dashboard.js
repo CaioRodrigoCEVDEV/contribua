@@ -56,6 +56,10 @@
   const notifTimeManha = document.getElementById("notif-time-manha");
   const notifTimeTarde = document.getElementById("notif-time-tarde");
   const notifTimeNoite = document.getElementById("notif-time-noite");
+  const notifStagesEl = document.getElementById("notif-stages");
+  const notifStagesHint = document.getElementById("notif-stages-hint");
+  const notifPreviewList = document.getElementById("notif-preview-list");
+  const notifPreviewRefresh = document.getElementById("notif-preview-refresh");
   const notifStatusPill = document.getElementById("notif-status-pill");
   const notifSummaryEl = document.getElementById("notif-summary");
   const notifSaveBtn = document.getElementById("notif-save");
@@ -78,7 +82,10 @@
   let notificationsState = null;
   let notifWeekdaySelection = new Set([0, 1, 2, 3, 4, 5, 6]);
   let notifPeriodSelection = new Set(["manha", "tarde", "noite"]);
+  let notifStageSelection = new Set([7, 5, 3, 2, 1, 0]);
   let notifFeedbackTimer = null;
+  let notifPreviewTimer = null;
+  let notifPreviewRequest = 0;
 
   const themeToggle = document.getElementById("theme-toggle");
 
@@ -1200,6 +1207,15 @@
     { value: "noite", label: "Noite" }
   ];
 
+  const NOTIF_STAGES = [
+    { value: 7, label: "7 dias" },
+    { value: 5, label: "5 dias" },
+    { value: 3, label: "3 dias" },
+    { value: 2, label: "2 dias" },
+    { value: 1, label: "1 dia" },
+    { value: 0, label: "No dia" }
+  ];
+
   function formatDateTime(value) {
     if (!value) return "—";
     const date = new Date(value);
@@ -1242,6 +1258,9 @@
     document.getElementById("notif-mode-hint").textContent = notifMode.value === "fixed"
       ? "Envia nos períodos marcados, respeitando os horários abaixo."
       : "Um envio por dia, alternando manhã, tarde e noite.";
+    notifStagesHint.textContent = notifStageSelection.size
+      ? "Marque os dias em que deseja lembrar antes do vencimento. Após o vencimento, o envio continua diário enquanto houver pendentes."
+      : "Nenhuma etapa marcada: os lembretes antes do vencimento ficam desligados. Após o vencimento, o envio continua diário enquanto houver pendentes.";
     const enabled = Boolean(notificationsState?.settings?.enabled);
     const paused = Boolean(notificationsState?.settings?.paused);
     notifPauseBtn.textContent = paused ? "Retomar" : "Pausar";
@@ -1313,6 +1332,54 @@
       </div>`).join("");
   }
 
+  function scheduleNotifPreview(delay = 350) {
+    clearTimeout(notifPreviewTimer);
+    if (!current || !notificationsState) return;
+    notifPreviewTimer = setTimeout(() => {
+      loadNotifPreview();
+    }, delay);
+  }
+
+  async function loadNotifPreview() {
+    if (!current || !notificationsState) return;
+    const requestId = ++notifPreviewRequest;
+    notifPreviewList.innerHTML = `<p class="notif-loading">Gerando prévia...</p>`;
+    try {
+      const data = await App.api(`/api/notifications/${current.id}/preview`, {
+        method: "POST",
+        body: {
+          ...collectNotifications(),
+          origin: window.location.origin
+        }
+      });
+      if (requestId !== notifPreviewRequest) return;
+      renderNotifPreview(data);
+    } catch (error) {
+      if (requestId !== notifPreviewRequest) return;
+      notifPreviewList.innerHTML = `<p class="notif-loading is-error">${App.escape(error.message)}</p>`;
+    }
+  }
+
+  function renderNotifPreview(data) {
+    if (data.unavailable_reason) {
+      notifPreviewList.innerHTML = `<p class="notif-loading">${App.escape(data.unavailable_reason)}</p>`;
+      return;
+    }
+    const previews = Array.isArray(data.previews) ? data.previews : [];
+    if (!previews.length) {
+      notifPreviewList.innerHTML = `<p class="notif-loading">Nenhuma prévia disponível.</p>`;
+      return;
+    }
+    notifPreviewList.innerHTML = previews.map((item, index) => `
+      <details class="preview-item" ${index === 0 ? "open" : ""}>
+        <summary>
+          <span>${App.escape(item.stage_label || item.stage)}</span>
+          <span class="pill gray">${App.escape(item.period_label || item.period)}</span>
+        </summary>
+        <pre>${App.escape(item.message)}</pre>
+      </details>`).join("");
+  }
+
   function applyNotifications(data) {
     notificationsState = data;
     const settings = data.settings || {};
@@ -1321,15 +1388,18 @@
     notifFrequency.value = settings.frequency === "weekdays" ? "weekdays" : "daily";
     notifWeekdaySelection = new Set(settings.weekdays || []);
     notifPeriodSelection = new Set(settings.fixed_periods || []);
+    notifStageSelection = new Set((settings.reminder_days || []).map(Number));
     notifTimeManha.value = settings.times?.manha || "09:00";
     notifTimeTarde.value = settings.times?.tarde || "14:00";
     notifTimeNoite.value = settings.times?.noite || "19:00";
     renderNotifChips(notifWeekdaysEl, NOTIF_WEEKDAYS, notifWeekdaySelection, "weekday");
     renderNotifChips(notifPeriodsEl, NOTIF_PERIODS, notifPeriodSelection, "period");
+    renderNotifChips(notifStagesEl, NOTIF_STAGES, notifStageSelection, "stage");
     renderNotifStatus(settings);
     renderNotifSummary(data);
     syncNotifVisibility();
     notifFeedback.hidden = true;
+    scheduleNotifPreview(0);
   }
 
   async function loadNotifications(tableId) {
@@ -1351,6 +1421,7 @@
       frequency: notifFrequency.value,
       weekdays: [...notifWeekdaySelection],
       fixed_periods: [...notifPeriodSelection],
+      reminder_days: [...notifStageSelection].sort((a, b) => b - a),
       morning_time: notifTimeManha.value || "09:00",
       afternoon_time: notifTimeTarde.value || "14:00",
       evening_time: notifTimeNoite.value || "19:00"
@@ -1489,6 +1560,7 @@
     if (notifWeekdaySelection.has(value)) notifWeekdaySelection.delete(value);
     else notifWeekdaySelection.add(value);
     renderNotifChips(notifWeekdaysEl, NOTIF_WEEKDAYS, notifWeekdaySelection, "weekday");
+    scheduleNotifPreview();
   });
 
   notifPeriodsEl.addEventListener("click", (event) => {
@@ -1498,10 +1570,32 @@
     if (notifPeriodSelection.has(value)) notifPeriodSelection.delete(value);
     else notifPeriodSelection.add(value);
     renderNotifChips(notifPeriodsEl, NOTIF_PERIODS, notifPeriodSelection, "period");
+    scheduleNotifPreview();
   });
 
-  notifMode.addEventListener("change", syncNotifVisibility);
-  notifFrequency.addEventListener("change", syncNotifVisibility);
+  notifStagesEl.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-notif-type]");
+    if (!chip) return;
+    const value = Number(chip.dataset.value);
+    if (notifStageSelection.has(value)) notifStageSelection.delete(value);
+    else notifStageSelection.add(value);
+    renderNotifChips(notifStagesEl, NOTIF_STAGES, notifStageSelection, "stage");
+    syncNotifVisibility();
+    scheduleNotifPreview();
+  });
+
+  notifMode.addEventListener("change", () => {
+    syncNotifVisibility();
+    scheduleNotifPreview();
+  });
+  notifFrequency.addEventListener("change", () => {
+    syncNotifVisibility();
+    scheduleNotifPreview();
+  });
+  for (const input of [notifTimeManha, notifTimeTarde, notifTimeNoite]) {
+    input.addEventListener("input", () => scheduleNotifPreview());
+  }
+  notifPreviewRefresh.addEventListener("click", () => loadNotifPreview());
   notifSaveBtn.addEventListener("click", saveNotifications);
   notifPauseBtn.addEventListener("click", () => {
     notificationAction(notificationsState?.settings?.paused ? "resume" : "pause");

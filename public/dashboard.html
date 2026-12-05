@@ -286,7 +286,7 @@
               <h3 class="section-title">Notificações automáticas</h3>
               <span class="pill gray" id="notif-status-pill">Desativadas</span>
             </div>
-            <p class="section-hint">Mantenha o grupo informado sobre o prazo das contribuições. Cada evento tem a própria configuração e nada é enviado fora dos horários escolhidos. Etapas de lembrete: 7, 5, 3, 2, 1 e 0 dias antes do vencimento; depois dele, envio diário enquanto houver pendentes.</p>
+            <p class="section-hint">Mantenha o grupo informado sobre o prazo das contribuições. Cada evento tem a própria configuração e nada é enviado fora dos horários escolhidos. Escolha abaixo as etapas de lembrete e veja uma prévia antes de ativar.</p>
             <div class="notif-summary" id="notif-summary"></div>
 
             <label class="switch-row">
@@ -330,6 +330,23 @@
               <label class="field"><span>Manhã</span><input type="time" id="notif-time-manha" value="09:00"></label>
               <label class="field"><span>Tarde</span><input type="time" id="notif-time-tarde" value="14:00"></label>
               <label class="field"><span>Noite</span><input type="time" id="notif-time-noite" value="19:00"></label>
+            </div>
+
+            <div class="field" id="notif-stages-field">
+              <span>Etapas de lembrete</span>
+              <div class="preset-chips" id="notif-stages" role="group" aria-label="Etapas de lembrete"></div>
+              <small id="notif-stages-hint">Marque os dias em que deseja lembrar antes do vencimento. Após o vencimento, o envio continua diário enquanto houver pendentes.</small>
+            </div>
+
+            <div class="notif-preview">
+              <div class="section-head">
+                <span class="field-label">Prévia das mensagens</span>
+                <button class="btn btn-sm btn-ghost" type="button" id="notif-preview-refresh">Atualizar prévia</button>
+              </div>
+              <p class="section-hint">Prévia do texto padrão com PIX, recebedor e link reais do evento. A IA pode variar a introdução nos envios.</p>
+              <div class="preview-list" id="notif-preview-list">
+                <p class="notif-loading">Carregando prévia...</p>
+              </div>
             </div>
 
             <div class="notif-actions">

@@ -450,10 +450,185 @@
   const poster = posterTable();
   const tables = dashboardTables();
 
+  function notificationSettings() {
+    const reminderDays = state === "one" ? [3] : [7, 5, 3, 2, 1, 0];
+    return {
+      enabled: state !== "empty",
+      paused: false,
+      status: state === "empty" ? "disabled" : "active",
+      schedule_mode: "rotation",
+      frequency: "daily",
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      fixed_periods: ["manha", "tarde", "noite"],
+      times: { manha: "09:00", tarde: "14:00", noite: "19:00" },
+      reminder_days: reminderDays,
+      timezone: "America/Sao_Paulo",
+      rotation_anchor_date: null,
+      last_run_at: "2026-12-01T12:00:00.000Z"
+    };
+  }
+
+  function notificationSummary() {
+    const summary = poster.summary || {};
+    return {
+      total: summary.total || 0,
+      active: summary.active || 0,
+      withdrawn: summary.withdrawn || 0,
+      paid: summary.active_paid || 0,
+      pending: summary.active_pending || 0,
+      received_cents: summary.received_cents || 0,
+      pending_cents: summary.pending_cents || 0,
+      per_participant_cents: summary.per_participant_cents || 0,
+      is_complete: Boolean(summary.is_complete)
+    };
+  }
+
+  function notificationPreviewMessage(stageLabel) {
+    const title = poster.title || "nosso evento";
+    const message = [
+      "🌞 Bom dia, pessoal!",
+      "",
+      `${stageLabel}: faltam poucos dias para o vencimento das contribuições de ${title}. Quem ainda não acertou, já pode se organizar! 😁`,
+      "",
+      `💰 PIX: ${poster.pix_key || "chave@exemplo.com"}`,
+      `👤 Recebedor: ${poster.pix_name || "Recebedor"}`,
+      "",
+      "🔗 Acompanhe o evento:",
+      `https://contribua.example.com/t/${poster.slug}`
+    ].join("\n");
+    if (state === "worst") {
+      return `${message}\n\nMensagem de pior caso com um complemento longo para verificar a quebra de linha em telas pequenas, com URL longa e texto em outra língua: Đặng Thị Ngọc Hân — bartholomew.fitzgerald@northwind-industries-holdings.example.com`;
+    }
+    return message;
+  }
+
+  function notificationPreview() {
+    const days = notificationSettings().reminder_days;
+    const labels = days.map((day) => (day === 0 ? "No dia do vencimento" : `${day} ${day === 1 ? "dia" : "dias"} antes`));
+    const previews = labels.map((label, index) => ({
+      stage: days[index] === 0 ? "due" : `${days[index]}d`,
+      stage_label: label,
+      days_until: days[index],
+      period: ["manha", "tarde", "noite"][index % 3],
+      period_label: ["Manhã", "Tarde", "Noite"][index % 3],
+      message: notificationPreviewMessage(label),
+      message_source: "preview"
+    }));
+    previews.push({
+      stage: "overdue",
+      stage_label: "Após o vencimento",
+      days_until: -1,
+      period: "manha",
+      period_label: "Manhã",
+      message: notificationPreviewMessage("Após o vencimento"),
+      message_source: "preview"
+    });
+    return {
+      previews,
+      unavailable_reason: state === "empty"
+        ? "Não há participantes ativos pendentes. Nenhuma cobrança será enviada."
+        : ""
+    };
+  }
+
+  function notificationState() {
+    const summary = notificationSummary();
+    return {
+      settings: notificationSettings(),
+      table: {
+        id: poster.id,
+        slug: poster.slug,
+        title: poster.title,
+        subtitle: poster.subtitle,
+        event_status: "active"
+      },
+      due: {
+        valid: true,
+        date: "2026-12-12",
+        date_br: "12/12/2026",
+        days_until: 7,
+        countdown: "Faltam 7 dias",
+        stage: "7d",
+        stage_label: "7 dias antes"
+      },
+      summary,
+      next_run: {
+        date: "2026-12-05",
+        date_br: "05/12/2026",
+        time: "09:00",
+        period: "manha",
+        period_label: "Manhã",
+        stage: "7d",
+        stage_label: "7 dias antes",
+        days_until: 7
+      },
+      crm: { enabled: true, configured: true, status: "ready" },
+      last_delivery: {
+        id: "d1",
+        scheduled_date: "2026-12-04",
+        period: "manha",
+        period_label: "Manhã",
+        stage: "7d",
+        stage_label: "7 dias antes",
+        status: state === "worst" ? "failed" : "sent",
+        message: notificationPreviewMessage("7 dias antes"),
+        message_source: "ai",
+        ai_error: state === "worst" ? "Falha simulada da IA com um texto longo para testar a quebra de linha no resumo." : "",
+        participants_active: summary.active,
+        participants_paid: summary.paid,
+        participants_pending: summary.pending,
+        received_cents: summary.received_cents,
+        pending_cents: summary.pending_cents,
+        attempt_count: 1,
+        unknown_result: false,
+        error: state === "worst" ? "CRM_UNAVAILABLE: texto de erro longo para testar o layout do histórico." : "",
+        crm_execution_id: "exec-dev",
+        crm_message_id: "wamid-dev",
+        created_at: "2026-12-04T12:00:00.000Z",
+        finished_at: "2026-12-04T12:00:05.000Z"
+      },
+      weekdays: ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"],
+      periods: [
+        { key: "manha", label: "Manhã" },
+        { key: "tarde", label: "Tarde" },
+        { key: "noite", label: "Noite" }
+      ]
+    };
+  }
+
+  function notificationHistory() {
+    const base = notificationState().last_delivery;
+    return {
+      deliveries: state === "worst"
+        ? [
+            base,
+            { ...base, id: "d2", status: "sent", period: "tarde", period_label: "Tarde", stage: "5d", stage_label: "5 dias antes" },
+            { ...base, id: "d3", status: "processing", period: "noite", period_label: "Noite", stage: "due", stage_label: "No dia do vencimento" },
+            { ...base, id: "d4", status: "pending", period: "manha", period_label: "Manhã", stage: "overdue", stage_label: "Após o vencimento", message: "" }
+          ]
+        : [base],
+      filters: { status: "", from: "", to: "" }
+    };
+  }
+
   window.fetch = function (input, init) {
     const raw = typeof input === "string" ? input : input && input.url;
     let path = raw || "";
     try { path = new URL(raw, location.origin).pathname; } catch { /* mantém */ }
+    const method = (init && init.method) || "GET";
+
+    if (/^\/api\/notifications\/[^/]+\/preview$/.test(path) && method === "POST") {
+      return json(notificationPreview());
+    }
+    if (/^\/api\/notifications\/[^/]+\/history$/.test(path)) {
+      return json(notificationHistory());
+    }
+    if (/^\/api\/notifications\/[^/]+\/status$/.test(path) && method === "POST") {
+      return json({ notifications: notificationState() });
+    }
+    if (/^\/api\/notifications\/[^/]+$/.test(path)) {
+      return json({ notifications: notificationState() });
+    }
 
     if (path.startsWith("/api/public/")) {
       const method = (init && init.method) || "GET";

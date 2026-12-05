@@ -245,7 +245,7 @@ export function normalizeReminderDays(value) {
     if (Number.isInteger(days) && days >= 0 && days <= MAX_REMINDER_DAYS) unique.add(days);
   }
   const list = [...unique].sort((a, b) => b - a);
-  return list.length ? list : [...DEFAULT_REMINDER_DAYS];
+  return list;
 }
 
 export function normalizeWeekdays(value) {
@@ -285,7 +285,10 @@ export function stageLabel(stage) {
   if (!stage) return "";
   if (stage === "due") return "No dia do vencimento";
   if (stage === "overdue") return "Após o vencimento";
-  if (/^\d+d$/.test(stage)) return `${stage.slice(0, -1)} dias antes`;
+  if (/^\d+d$/.test(stage)) {
+    const days = Number(stage.slice(0, -1));
+    return days === 1 ? "1 dia antes" : `${days} dias antes`;
+  }
   return stage;
 }
 

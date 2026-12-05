@@ -147,7 +147,8 @@ possível desativar o envio da imagem e manter apenas o texto.
 | Método | Rota                         | Descrição                                                        |
 |--------|------------------------------|------------------------------------------------------------------|
 | GET    | `/:tableId`                  | Configuração, contagem regressiva, pendentes, CRM e próximo envio |
-| PUT    | `/:tableId`                  | Salva modo, frequência, dias, períodos e horários                 |
+| PUT    | `/:tableId`                  | Salva modo, frequência, dias, períodos, horários e etapas         |
+| POST   | `/:tableId/preview`          | Prévia das mensagens por etapa, sem enviar nada ao CRM            |
 | POST   | `/:tableId/status`           | `{ action: "enable" \| "pause" \| "resume" \| "disable" }`        |
 | GET    | `/:tableId/history`          | Histórico filtrável por `status`, `from`, `to` e `limit`          |
 
@@ -157,8 +158,8 @@ existe ao menos um participante ativo pendente. Eventos com situação
 envios. A data usada é `payment_tables.installment_due` (aceita
 `24/12/2026`, `2026-12-24`, `24 de dezembro de 2026` etc.). O cálculo é feito
 em datas civis no fuso `America/Sao_Paulo`, sem diferenças de 24 horas. As
-etapas padrão são 7, 5, 3, 2, 1 e 0 dias antes, além do envio diário após o
-vencimento enquanto houver pendências.
+etapas de 7, 5, 3, 2, 1 e 0 dias são opcionais e configuráveis na tela; após o
+vencimento o envio continua diário enquanto houver pendências.
 
 O agendador roda como um **serviço embutido no processo principal** do
 Contribua (sem processo separado). A tabela `event_notification_deliveries`

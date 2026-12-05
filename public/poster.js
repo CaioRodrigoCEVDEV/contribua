@@ -4,6 +4,8 @@
   const poster = document.querySelector(".poster");
   const printButton = document.getElementById("print-button");
   const heroBg = document.getElementById("hero-bg");
+  const participantsEmpty = document.getElementById("participants-empty");
+  const filterButtons = Array.from(document.querySelectorAll(".summary-filter"));
 
   const placeSection = document.getElementById("place");
   const carousel = document.getElementById("carousel");
@@ -26,6 +28,7 @@
   let slideIndex = 0;
   let slideTimer = null;
   let lightboxIndex = 0;
+  let activeFilter = "all";
 
   function setText(id, value) {
     const el = document.getElementById(id);
@@ -54,6 +57,7 @@
     setText("person-amount", individualLabel);
     setText("active-count", summary.active);
     setText("withdrawn-count", summary.withdrawn);
+    setText("withdrawn-paid-count", summary.withdrawn_paid ?? 0);
     setText("paid-count", summary.paid);
     setText("pending-count", summary.pending);
     setText("total-count", summary.total);
@@ -74,12 +78,47 @@
     setText("progress-percent", `${progress}%`);
     setText("progress-caption", `${App.money(summary.received_cents)} de ${App.money(totalCents)}`);
 
+    renderTable();
+  }
+
+  /*
+   * Filtro ativo somente na interface. A lista original em `table.participants`
+   * nunca é alterada; `filterParticipants` devolve um novo array com os
+   * registros que correspondem ao indicador selecionado.
+   */
+  function getVisibleParticipants() {
+    if (!window.ContribuaPosterFilters) return table?.participants || [];
+    return window.ContribuaPosterFilters.filterParticipants(table?.participants, activeFilter);
+  }
+
+  function updateFilterButtons() {
+    filterButtons.forEach((button) => {
+      const selected = button.dataset.filter === activeFilter;
+      button.setAttribute("aria-pressed", String(selected));
+    });
+  }
+
+  function setFilter(filter) {
+    activeFilter = window.ContribuaPosterFilters
+      ? window.ContribuaPosterFilters.normalizeFilter(filter)
+      : "all";
+    updateFilterButtons();
+    if (table) renderTable();
+  }
+
+  function renderTable() {
+    if (!table) return;
+    const { installment_cents: cents, participants } = table;
+    const visible = getVisibleParticipants();
     const hasNotes = participants.some((p) => Boolean(p.note && p.note.trim()));
     const noteHeader = document.getElementById("note-th");
     if (noteHeader) noteHeader.hidden = !hasNotes;
 
+    // Mantém a numeração da listagem completa, mesmo com um filtro aplicado.
+    const positionById = new Map(participants.map((p, index) => [p.id, index + 1]));
+
     tbody.innerHTML = "";
-    participants.forEach((p, index) => {
+    visible.forEach((p) => {
       const withdrawn = p.participation_status === "withdrawn";
       const tr = document.createElement("tr");
       const classes = [];
@@ -88,7 +127,7 @@
       if (classes.length) tr.className = classes.join(" ");
       const amount = withdrawn && !p.paid ? "—" : App.money(p.due_cents ?? cents);
       tr.innerHTML = `
-        <td data-label="#">${index + 1}</td>
+        <td data-label="#">${positionById.get(p.id) ?? ""}</td>
         <td class="participant-name" data-label="Participante"></td>
         <td class="participant-amount" data-label="${App.escape(table.installment_label || "Parcela")}">${amount}</td>
         <td data-label="Status">
@@ -108,7 +147,15 @@
       tr.querySelector(".status-toggle").addEventListener("click", () => toggle(p.id));
       tbody.appendChild(tr);
     });
+
+    if (participantsEmpty) {
+      participantsEmpty.hidden = visible.length !== 0;
+    }
   }
+
+  filterButtons.forEach((button) => {
+    button.addEventListener("click", () => setFilter(button.dataset.filter));
+  });
 
   function mapEmbedUrl(link, address) {
     if (link) {
@@ -361,6 +408,7 @@
     const wasHeroOnly = poster.classList.contains("poster-hero");
     const paymentSlot = document.getElementById("payment-dashboard-slot");
     const dashboard = document.querySelector(".dashboard");
+    const previousFilter = activeFilter;
     let blob = null;
 
     printButton.disabled = true;
@@ -369,6 +417,8 @@
       poster.appendChild(dashboard);
     }
     try {
+      // A imagem do pôster sempre mostra todos os participantes.
+      if (previousFilter !== "all") setFilter("all");
       poster.style.transform = "none";
       poster.style.position = "static";
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -386,6 +436,7 @@
     } finally {
       if (dashboard && paymentSlot) paymentSlot.appendChild(dashboard);
       if (wasHeroOnly) poster.classList.add("poster-hero");
+      if (previousFilter !== "all") setFilter(previousFilter);
       poster.style.transform = previousTransform;
       poster.style.position = previousPosition;
       fitPoster();

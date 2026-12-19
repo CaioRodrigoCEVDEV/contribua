@@ -16,6 +16,8 @@
   const financeReceived = document.getElementById("finance-received");
   const financePending = document.getElementById("finance-pending");
   const financePerPerson = document.getElementById("finance-per-person");
+  const financePerPersonLabel = document.getElementById("finance-per-person-label");
+  const openRecalcBtn = document.getElementById("open-recalc");
   const deleteBtn = document.getElementById("delete-table");
   const saveBtn = document.getElementById("save-table");
   const editorClose = document.getElementById("editor-close");
@@ -1658,6 +1660,7 @@
       fillForm(table);
       renderParticipants(table.participants);
       renderFinanceSummary(table.summary);
+      renderRecalcStatus();
       renderGallery(table.images);
       resetBuffetForm();
       renderBuffet(table.buffet || []);
@@ -1688,6 +1691,11 @@
     financeWithdrawn.textContent = summary.withdrawn;
     financeReceived.textContent = App.money(summary.received_cents);
     financePending.textContent = App.money(summary.pending_cents);
+    if (financePerPersonLabel) {
+      financePerPersonLabel.textContent = summary.is_recalculated
+        ? "Cota individual recalculada"
+        : "Valor fixo por ativo pendente";
+    }
     financePerPerson.textContent = summary.has_active_pending
       ? App.money(summary.per_participant_cents)
       : "—";
@@ -1709,6 +1717,422 @@
       withdrawn ? `${withdrawn} ${withdrawn === 1 ? "desistente" : "desistentes"}` : ""
     ].filter(Boolean).join(" · ");
   }
+
+  /* ---------- Recálculo de contribuições ---------- */
+
+  function latestActiveRecalculation() {
+    const items = current && Array.isArray(current.recalculations) ? current.recalculations : [];
+    return items.find((item) => !item.reverted_at) || null;
+  }
+
+  function recalcStatusText() {
+    const latest = latestActiveRecalculation();
+    if (!latest) return "Nenhum recálculo aplicado. Os valores seguem a configuração original.";
+    const parts = [
+      `Último recálculo em ${formatDateTime(latest.created_at)}`,
+      `novo total ${App.money(latest.new_total_cents)}`,
+      `${latest.active_count} ${Number(latest.active_count) === 1 ? "ativo" : "ativos"}`,
+      `cota ${App.money(latest.per_participant_cents)}`
+    ];
+    if (Number(latest.estorno_cents) > 0) {
+      parts.push(`estornos ${App.money(latest.estorno_cents)}`);
+    }
+    return `${parts.join(" · ")}.`;
+  }
+
+  function renderRecalcStatus() {
+    const el = document.getElementById("recalc-status");
+    if (el) el.textContent = recalcStatusText();
+  }
+
+  function recalcMoneyToCents(value) {
+    let text = String(value == null ? "" : value).trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+    if (!text) return null;
+    if (text.includes(",")) {
+      text = text.replace(/\./g, "").replace(",", ".");
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+      text = text.replace(/\./g, "");
+    }
+    if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+  }
+
+  function recalcCentsToInput(cents) {
+    const value = Number.isFinite(Number(cents)) ? Number(cents) : 0;
+    return (value / 100).toFixed(2).replace(".", ",");
+  }
+
+  function recalcDistribution(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value === "string") {
+      try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (error) {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  function recalcDistributionRows(distribution) {
+    return distribution.map((entry) => `
+      <tr>
+        <td>${App.escape(entry.name || "Participante")}</td>
+        <td>${App.money(entry.paid_cents)}</td>
+        <td>${App.money(entry.due_cents)}</td>
+      </tr>`).join("");
+  }
+
+  function recalcDistributionTable(distribution) {
+    if (!distribution.length) return "";
+    return `
+      <div class="recalc-table-wrap">
+        <table class="recalc-table">
+          <thead>
+            <tr><th scope="col">Participante</th><th scope="col">Já pagou</th><th scope="col">Falta pagar</th></tr>
+          </thead>
+          <tbody>${recalcDistributionRows(distribution)}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function openRecalcModal() {
+    if (!current) return;
+    const latest = latestActiveRecalculation();
+    const activeCount = participantsList.querySelectorAll(".participant-row:not(.is-withdrawn)").length;
+    const originalCents = latest
+      ? Number(latest.original_total_cents) || 0
+      : Number(current.total_goal_cents) > 0
+        ? Number(current.total_goal_cents)
+        : current.participants.length * Number(current.installment_cents || 0);
+    const overlay = buildModal(`
+      <h3 class="modal-title">Recalcular contribuições</h3>
+      <p class="modal-message">Informe o novo total e os estornos. A prévia mostra quanto cada participante ativo já pagou e quanto falta. Pagamentos anteriores e desistentes são preservados; desistentes não entram nas novas cobranças.</p>
+      <form id="recalc-form" class="recalc-form" novalidate>
+        <div class="row recalc-fields">
+          <label class="field"><span>Valor original da contribuição</span>
+            <input id="recalc-original" type="text" inputmode="decimal" autocomplete="off" value="${App.escape(recalcCentsToInput(originalCents))}">
+          </label>
+          <label class="field"><span>Novo valor total que precisa ser arrecadado</span>
+            <input id="recalc-new-total" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 1000,00">
+          </label>
+        </div>
+        <div class="row recalc-fields">
+          <label class="field"><span>Quantidade de participantes ativos</span>
+            <input id="recalc-active" type="text" value="${activeCount}" readonly aria-readonly="true">
+            <small>Calculada automaticamente sem contar desistentes.</small>
+          </label>
+          <label class="field"><span>Valores adicionais de estorno ou despesas</span>
+            <input id="recalc-estorno" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00">
+            <small>Registrados para recuperação; não são somados aos pagamentos dos ativos.</small>
+          </label>
+        </div>
+        <label class="field"><span>Observações sobre o motivo do recálculo</span>
+          <textarea id="recalc-notes" maxlength="500" rows="2" placeholder="Ex.: segundo lote com desistências e estornos a recompor."></textarea>
+        </label>
+        <div class="recalc-actions">
+          <button class="btn" type="button" data-role="preview">Ver prévia</button>
+          <button class="btn btn-primary" type="submit" data-role="confirm" disabled>Confirmar recálculo</button>
+        </div>
+      </form>
+      <p class="recalc-feedback" id="recalc-feedback" role="status" aria-live="polite" hidden></p>
+      <section class="recalc-result" id="recalc-result" hidden></section>
+      <section class="recalc-history-section">
+        <h4 class="recalc-history-title">Recálculos anteriores</h4>
+        <div class="recalc-history-list" id="recalc-history-list"></div>
+      </section>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-role="close">Fechar</button>
+      </div>`);
+    const modal = overlay.querySelector(".modal");
+    modal.classList.add("modal-recalc");
+    const form = modal.querySelector("#recalc-form");
+    const originalInput = modal.querySelector("#recalc-original");
+    const newTotalInput = modal.querySelector("#recalc-new-total");
+    const activeInput = modal.querySelector("#recalc-active");
+    const estornoInput = modal.querySelector("#recalc-estorno");
+    const notesInput = modal.querySelector("#recalc-notes");
+    const previewBtn = modal.querySelector('[data-role="preview"]');
+    const confirmBtn = modal.querySelector('[data-role="confirm"]');
+    const feedback = modal.querySelector("#recalc-feedback");
+    const resultEl = modal.querySelector("#recalc-result");
+    const historyEl = modal.querySelector("#recalc-history-list");
+
+    let preview = null;
+    let previewSignature = "";
+    let submitting = false;
+    let saved = false;
+
+    function setFeedback(text, kind) {
+      feedback.textContent = text || "";
+      feedback.hidden = !text;
+      feedback.classList.toggle("is-error", kind === "error");
+      feedback.classList.toggle("is-success", kind === "success");
+    }
+
+    function collectBody() {
+      const original = recalcMoneyToCents(originalInput.value);
+      if (original === null) return { error: "Informe um valor original válido." };
+      const newTotal = recalcMoneyToCents(newTotalInput.value);
+      if (newTotal === null || newTotal <= 0) return { error: "Informe um novo valor total maior que zero." };
+      const estornoText = estornoInput.value.trim();
+      const estorno = estornoText === "" ? 0 : recalcMoneyToCents(estornoText);
+      if (estorno === null) return { error: "Informe um valor de estorno ou despesa válido." };
+      return {
+        body: {
+          original_total_cents: original,
+          new_total_cents: newTotal,
+          estorno_cents: estorno,
+          notes: notesInput.value.trim().slice(0, 500)
+        }
+      };
+    }
+
+    function clearPreview() {
+      if (saved) return;
+      preview = null;
+      previewSignature = "";
+      confirmBtn.disabled = true;
+      resultEl.hidden = true;
+      resultEl.innerHTML = "";
+      if (!submitting) setFeedback("");
+    }
+
+    function renderResult(data, isSaved) {
+      const distribution = recalcDistribution(data.distribution);
+      const activeCount = Number(data.active_count || distribution.length);
+      const base = Number(data.quota_base_cents || 0);
+      const remainder = Number(data.quota_remainder_cents || 0);
+      let quotaNote = "";
+      if (activeCount > 0) {
+        quotaNote = remainder > 0
+          ? `Divisão exata em centavos: ${activeCount - remainder} ${activeCount - remainder === 1 ? "pessoa paga" : "pessoas pagam"} ${App.money(base)} e ${remainder} ${remainder === 1 ? "paga" : "pagam"} ${App.money(base + 1)}.`
+          : `Todos os ${activeCount} ativos pagam exatamente ${App.money(base)}.`;
+      }
+      const extraNotes = [];
+      if (Number(data.estorno_cents) > 0) {
+        extraNotes.push(`Estornos de ${App.money(data.estorno_cents)} ficam registrados à parte e não são contados como pagamento dos participantes ativos.`);
+      } else {
+        extraNotes.push("Nenhum valor adicional de estorno foi incluído.");
+      }
+      if (Number(data.withdrawn_count) > 0) {
+        extraNotes.push(`${data.withdrawn_count} ${Number(data.withdrawn_count) === 1 ? "desistente permanece" : "desistentes permanecem"} fora das novas cobranças.`);
+      }
+      if (Number(data.surplus_cents) > 0) {
+        extraNotes.push(`Há ${App.money(data.surplus_cents)} pagos acima das novas cotas; o excedente não reduz a cobrança dos demais.`);
+      }
+      resultEl.innerHTML = `
+        <h4 class="recalc-result-title">${isSaved ? "Recálculo aplicado" : "Prévia do recálculo"}</h4>
+        <p class="recalc-result-note">${isSaved ? `Registrado em ${App.escape(formatDateTime(data.created_at))}. ` : ""}${App.escape(quotaNote)}</p>
+        <div class="finance-summary recalc-summary">
+          <div class="finance-metric"><span>Novo total a arrecadar</span><strong>${App.money(data.new_total_cents)}</strong></div>
+          <div class="finance-metric"><span>Participantes ativos</span><strong>${activeCount}</strong></div>
+          <div class="finance-metric"><span>Nova cota individual</span><strong>${App.money(data.per_participant_cents)}</strong></div>
+          <div class="finance-metric"><span>Total já recebido</span><strong>${App.money(data.paid_total_cents)}</strong></div>
+          <div class="finance-metric"><span>Total restante a receber</span><strong>${App.money(data.remaining_total_cents)}</strong></div>
+          <div class="finance-metric"><span>Estornos a recuperar</span><strong>${App.money(data.estorno_cents)}</strong></div>
+        </div>
+        <p class="recalc-result-note recalc-estorno-note">${App.escape(extraNotes.join(" "))}</p>
+        ${distribution.length
+          ? recalcDistributionTable(distribution)
+          : `<p class="recalc-empty">Nenhum participante ativo para distribuir.</p>`}`;
+      resultEl.hidden = false;
+    }
+
+    function renderHistory() {
+      const items = current && Array.isArray(current.recalculations) ? current.recalculations : [];
+      if (!items.length) {
+        historyEl.innerHTML = `<p class="recalc-empty">Nenhum recálculo registrado.</p>`;
+        return;
+      }
+      const latestActive = latestActiveRecalculation();
+      const latestActiveId = latestActive ? latestActive.id : null;
+      historyEl.innerHTML = items.map((item) => {
+        const distribution = recalcDistribution(item.distribution);
+        const reverted = Boolean(item.reverted_at);
+        const canRollback = !reverted && item.id === latestActiveId;
+        return `
+          <article class="recalc-history-item${reverted ? " is-reverted" : ""}" data-recalc-id="${App.escape(item.id)}">
+            <div class="recalc-history-head">
+              <strong>${App.escape(formatDateTime(item.created_at))}</strong>
+              <div class="recalc-history-tags">
+                <span class="pill gray">${item.active_count} ${Number(item.active_count) === 1 ? "ativo" : "ativos"}</span>
+                ${reverted ? `<span class="pill gray">Desfeito em ${App.escape(formatDateTime(item.reverted_at))}</span>` : ""}
+                ${canRollback ? `<button class="btn recalc-rollback-btn" type="button" data-role="rollback" data-id="${App.escape(item.id)}">Desfazer recálculo</button>` : ""}
+              </div>
+            </div>
+            <div class="recalc-history-metrics">
+              <div><span>Valor anterior</span><strong>${App.money(item.previous_total_cents)}</strong></div>
+              <div><span>Novo valor total</span><strong>${App.money(item.new_total_cents)}</strong></div>
+              <div><span>Estornos adicionais</span><strong>${App.money(item.estorno_cents)}</strong></div>
+              <div><span>Valor original</span><strong>${App.money(item.original_total_cents)}</strong></div>
+              <div><span>Cota individual</span><strong>${App.money(item.per_participant_cents)}</strong></div>
+              <div><span>Recebido / restante</span><strong>${App.money(item.paid_total_cents)} / ${App.money(item.remaining_total_cents)}</strong></div>
+            </div>
+            ${reverted ? `<p class="recalc-history-notes">Recálculo desfeito. O estado anterior voltou a valer e os pagamentos foram preservados.</p>` : ""}
+            ${item.notes ? `<p class="recalc-history-notes">${App.escape(item.notes)}</p>` : ""}
+            ${distribution.length
+              ? `<details class="recalc-history-details"><summary>Ver distribuição individual</summary>${recalcDistributionTable(distribution)}</details>`
+              : ""}
+          </article>`;
+      }).join("");
+    }
+
+    let rollingBack = false;
+    async function handleRollback(id) {
+      if (!current || rollingBack || submitting) return;
+      const item = (Array.isArray(current.recalculations) ? current.recalculations : []).find((entry) => entry.id === id);
+      if (!item) return;
+      const ok = await App.confirm(
+        `Desfazer o recálculo de ${formatDateTime(item.created_at)}? A tabela volta ao estado anterior e o recálculo fica registrado no histórico como desfeito. Pagamentos anteriores não são alterados.`,
+        { title: "Desfazer recálculo?", confirmLabel: "Desfazer", danger: true }
+      );
+      if (!ok) return;
+      rollingBack = true;
+      const button = Array.from(historyEl.querySelectorAll('[data-role="rollback"]')).find((el) => el.dataset.id === id);
+      if (button) button.disabled = true;
+      try {
+        const response = await App.api(`/api/tables/${current.id}/recalculations/${id}/rollback`, {
+          method: "POST"
+        });
+        const table = response.table;
+        current.summary = table.summary;
+        if (table.participants) current.participants = table.participants;
+        if (Array.isArray(response.recalculations)) current.recalculations = response.recalculations;
+        renderFinanceSummary(table.summary);
+        renderRecalcStatus();
+        overlay.remove();
+        rollingBack = false;
+        App.toast("Recálculo desfeito. A tabela voltou ao estado anterior.");
+        openRecalcModal();
+      } catch (error) {
+        if (button) button.disabled = false;
+        setFeedback(error.message, "error");
+        App.toast(error.message);
+      } finally {
+        rollingBack = false;
+      }
+    }
+
+    historyEl.addEventListener("click", (event) => {
+      const button = event.target.closest('[data-role="rollback"]');
+      if (!button) return;
+      handleRollback(button.dataset.id);
+    });
+
+    function close() {
+      overlay.remove();
+    }
+
+    renderHistory();
+
+    originalInput.addEventListener("input", clearPreview);
+    newTotalInput.addEventListener("input", clearPreview);
+    estornoInput.addEventListener("input", clearPreview);
+    notesInput.addEventListener("input", clearPreview);
+
+    previewBtn.addEventListener("click", async () => {
+      if (submitting || saved) return;
+      const parsed = collectBody();
+      if (parsed.error) {
+        clearPreview();
+        setFeedback(parsed.error, "error");
+        return;
+      }
+      previewBtn.disabled = true;
+      confirmBtn.disabled = true;
+      previewBtn.textContent = "Calculando...";
+      setFeedback("");
+      const requestSignature = JSON.stringify(parsed.body);
+      try {
+        const { preview: plan } = await App.api(`/api/tables/${current.id}/recalculations/preview`, {
+          method: "POST",
+          body: parsed.body
+        });
+        // Se o formulário mudou durante a requisição, a prévia antiga não vale.
+        const latestBody = collectBody();
+        if (latestBody.error || JSON.stringify(latestBody.body) !== requestSignature) return;
+        preview = plan;
+        previewSignature = requestSignature;
+        activeInput.value = plan.active_count;
+        renderResult(plan, false);
+        confirmBtn.disabled = false;
+        setFeedback("Prévia atualizada. Confira os valores e confirme para registrar o recálculo.");
+      } catch (error) {
+        preview = null;
+        previewSignature = "";
+        resultEl.hidden = true;
+        resultEl.innerHTML = "";
+        confirmBtn.disabled = true;
+        setFeedback(error.message, "error");
+      } finally {
+        previewBtn.disabled = false;
+        previewBtn.textContent = "Ver prévia";
+      }
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submitting || saved) return;
+      const parsed = collectBody();
+      if (parsed.error) {
+        setFeedback(parsed.error, "error");
+        return;
+      }
+      if (!preview || previewSignature !== JSON.stringify(parsed.body)) {
+        confirmBtn.disabled = true;
+        setFeedback("Gere uma nova prévia antes de confirmar.", "error");
+        return;
+      }
+      submitting = true;
+      previewBtn.disabled = true;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Registrando...";
+      setFeedback("");
+      try {
+        const { recalculation, table } = await App.api(`/api/tables/${current.id}/recalculations`, {
+          method: "POST",
+          body: parsed.body
+        });
+        saved = true;
+        current.summary = table.summary;
+        if (table.participants) current.participants = table.participants;
+        current.recalculations = [
+          recalculation,
+          ...(Array.isArray(current.recalculations) ? current.recalculations.filter((item) => item.id !== recalculation.id) : [])
+        ];
+        renderFinanceSummary(table.summary);
+        renderRecalcStatus();
+        renderResult(recalculation, true);
+        renderHistory();
+        activeInput.value = recalculation.active_count;
+        originalInput.disabled = true;
+        newTotalInput.disabled = true;
+        estornoInput.disabled = true;
+        notesInput.disabled = true;
+        previewBtn.disabled = true;
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Recálculo aplicado";
+        setFeedback("Recálculo registrado. Os pagamentos anteriores e o histórico foram preservados.", "success");
+        App.toast("Contribuições recalculadas!");
+      } catch (error) {
+        submitting = false;
+        previewBtn.disabled = false;
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Confirmar recálculo";
+        setFeedback(error.message, "error");
+      }
+    });
+
+    modal.querySelector('[data-role="close"]').addEventListener("click", close);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close();
+    });
+  }
+
+  if (openRecalcBtn) openRecalcBtn.addEventListener("click", openRecalcModal);
 
   function applyParticipationStatus(row, status) {
     const withdrawn = status === "withdrawn";

@@ -55,6 +55,12 @@
     setText("installment-due", table.installment_due);
     setText("installment-total", App.money(totalCents));
     setText("person-amount", individualLabel);
+    setText(
+      "per-person-hint",
+      summary.is_recalculated
+        ? "Cota individual calculada após o recálculo"
+        : "Valor fixo entre ativos pendentes, arredondado para cima"
+    );
     setText("active-count", summary.active);
     setText("withdrawn-count", summary.withdrawn);
     setText("withdrawn-paid-count", summary.withdrawn_paid ?? 0);
@@ -110,10 +116,13 @@
   function renderTable() {
     if (!table) return;
     const { installment_cents: cents, participants } = table;
+    const recalculated = Boolean(table.summary && table.summary.is_recalculated);
     const visible = getVisibleParticipants();
     const hasNotes = participants.some((p) => Boolean(p.note && p.note.trim()));
     const noteHeader = document.getElementById("note-th");
     if (noteHeader) noteHeader.hidden = !hasNotes;
+    const remainingHeader = document.getElementById("remaining-th");
+    if (remainingHeader) remainingHeader.hidden = !recalculated;
 
     // Mantém a numeração da listagem completa, mesmo com um filtro aplicado.
     const positionById = new Map(participants.map((p, index) => [p.id, index + 1]));
@@ -126,11 +135,20 @@
       if (hasNotes && p.note && p.note.trim()) classes.push("has-note");
       if (withdrawn) classes.push("is-withdrawn");
       if (classes.length) tr.className = classes.join(" ");
-      const amount = withdrawn && !p.paid ? "—" : App.money(p.due_cents ?? cents);
+      // A coluna original preserva o valor de referência (o que já foi pago
+      // ou o valor previsto antes do recálculo). O saldo recalculado fica em
+      // uma coluna separada, sem sobrescrever a referência de pagamento.
+      const amount = withdrawn && !p.paid
+        ? "—"
+        : App.money(p.reference_cents ?? p.due_cents ?? cents);
+      const remainingValue = p.remaining_cents ?? (withdrawn ? 0 : p.due_cents ?? 0);
+      const remaining = withdrawn ? "—" : App.money(remainingValue);
+      const remainingClass = remainingValue === 0 && !withdrawn ? " is-settled" : "";
       tr.innerHTML = `
         <td data-label="#">${positionById.get(p.id) ?? ""}</td>
         <td class="participant-name" data-label="Participante"></td>
         <td class="participant-amount" data-label="${App.escape(table.installment_label || "Parcela")}">${amount}</td>
+        <td class="participant-remaining${remainingClass}" data-label="Falta pagar" ${recalculated ? "" : "hidden"}>${remaining}</td>
         <td data-label="Status">
           <div class="participant-status">
             <button type="button" class="status-toggle ${p.paid ? "paid" : "pending"}"

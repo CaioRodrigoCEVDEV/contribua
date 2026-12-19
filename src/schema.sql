@@ -332,3 +332,39 @@ CREATE INDEX IF NOT EXISTS event_notification_deliveries_status_idx
 CREATE INDEX IF NOT EXISTS event_notification_deliveries_retry_idx
   ON event_notification_deliveries (status, next_attempt_at)
   WHERE status = 'failed' AND next_attempt_at IS NOT NULL;
+
+-- Histórico imutável de recálculos de contribuições. Cada linha guarda um
+-- retrato do cálculo no momento em que foi confirmado (incluindo a
+-- distribuição individual em centavos). Os pagamentos em `participants`
+-- nunca são alterados por um recálculo; o recálculo mais recente orienta a
+-- leitura financeira da tabela e o histórico permanece consultável.
+CREATE TABLE IF NOT EXISTS table_recalculations (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_id                uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
+  user_id                 uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  original_total_cents    integer NOT NULL DEFAULT 0 CHECK (original_total_cents >= 0),
+  previous_total_cents    integer NOT NULL DEFAULT 0 CHECK (previous_total_cents >= 0),
+  new_total_cents         integer NOT NULL DEFAULT 0 CHECK (new_total_cents >= 0),
+  estorno_cents           integer NOT NULL DEFAULT 0 CHECK (estorno_cents >= 0),
+  active_count            integer NOT NULL DEFAULT 0 CHECK (active_count >= 0),
+  withdrawn_count         integer NOT NULL DEFAULT 0 CHECK (withdrawn_count >= 0),
+  quota_base_cents        integer NOT NULL DEFAULT 0 CHECK (quota_base_cents >= 0),
+  quota_remainder_cents   integer NOT NULL DEFAULT 0 CHECK (quota_remainder_cents >= 0),
+  per_participant_cents   integer NOT NULL DEFAULT 0 CHECK (per_participant_cents >= 0),
+  paid_total_cents        integer NOT NULL DEFAULT 0 CHECK (paid_total_cents >= 0),
+  remaining_total_cents   integer NOT NULL DEFAULT 0 CHECK (remaining_total_cents >= 0),
+  surplus_cents           integer NOT NULL DEFAULT 0 CHECK (surplus_cents >= 0),
+  withdrawn_paid_cents    integer NOT NULL DEFAULT 0 CHECK (withdrawn_paid_cents >= 0),
+  notes                   text NOT NULL DEFAULT '',
+  distribution            jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  reverted_at             timestamptz
+);
+
+-- Rollback lógico: preserva o registro no histórico e apenas o marca como desfeito.
+ALTER TABLE table_recalculations ADD COLUMN IF NOT EXISTS reverted_at timestamptz;
+
+CREATE INDEX IF NOT EXISTS table_recalculations_table_created_idx
+  ON table_recalculations (table_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS table_recalculations_user_idx
+  ON table_recalculations (user_id);

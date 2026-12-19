@@ -7,6 +7,7 @@ import { generateWhatsappMessage } from "../openai.js";
 import { loadBuffet, normalizeCategory } from "../buffet.js";
 import {
   PARTICIPATION_WITHDRAWN,
+  calculateRecalculation,
   isValidParticipationStatus,
   normalizeParticipationStatus,
   participantDueCents,
@@ -104,8 +105,8 @@ async function loadManagedTable(tableId, account) {
   return rows[0] || null;
 }
 
-async function loadParticipants(tableId) {
-  const { rows } = await query(
+async function loadParticipants(tableId, runner = query) {
+  const { rows } = await runner(
     `SELECT id, name, paid, paid_cents, participation_status, note, position
        FROM participants
       WHERE table_id = $1
@@ -116,12 +117,42 @@ async function loadParticipants(tableId) {
   return rows;
 }
 
+async function loadLatestRecalculation(tableId, runner = query) {
+  const { rows } = await runner(
+    `SELECT *
+       FROM table_recalculations
+      WHERE table_id = $1 AND reverted_at IS NULL
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1`,
+    [tableId]
+  );
+  return rows[0] || null;
+}
+
+async function loadRecalculations(tableId, runner = query) {
+  const { rows } = await runner(
+    `SELECT *
+       FROM table_recalculations
+      WHERE table_id = $1
+      ORDER BY created_at DESC, id DESC
+      LIMIT 100`,
+    [tableId]
+  );
+  return rows;
+}
+
 /*
  * Mantém o formato antigo da tabela e acrescenta o resumo financeiro
  * recalculado, para que painel e link público não precisem refazer a conta.
+ * Quando existe um recálculo, ele orienta a cota e a diferença individual.
  */
-function withSummary(table, participants) {
-  const summary = summarizeTable(table, participants);
+function withSummary(table, participants, latestRecalculation = null) {
+  const summary = summarizeTable(table, participants, {
+    recalculation: latestRecalculation
+  });
+  const referenceSummary = latestRecalculation
+    ? summarizeTable(table, participants)
+    : null;
   return {
     ...withStats(table),
     total_participants: summary.total,
@@ -130,7 +161,7 @@ function withSummary(table, participants) {
     withdrawn_participants: summary.withdrawn,
     active_paid_participants: summary.active_paid,
     active_pending_participants: summary.active_pending,
-    participants: withParticipantAmounts(participants, summary),
+    participants: withParticipantAmounts(participants, summary, { referenceSummary }),
     summary
   };
 }
@@ -317,9 +348,11 @@ router.get("/:id", requireOwner, async (req, res, next) => {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
     const participants = await loadParticipants(table.id);
+    const latestRecalculation = await loadLatestRecalculation(table.id);
     res.json({
       table: {
-        ...withSummary(table, participants),
+        ...withSummary(table, participants, latestRecalculation),
+        recalculations: await loadRecalculations(table.id),
         images: await loadImages(table),
         buffet: await loadBuffet(table)
       }
@@ -353,7 +386,8 @@ router.put("/:id", requireOwner, async (req, res, next) => {
       ]
     );
     const participants = await loadParticipants(req.params.id);
-    res.json({ table: withSummary(rows[0], participants) });
+    const latestRecalculation = await loadLatestRecalculation(req.params.id);
+    res.json({ table: withSummary(rows[0], participants, latestRecalculation) });
   } catch (error) {
     next(error);
   }
@@ -375,7 +409,8 @@ router.post("/:id/message", requireOwner, async (req, res, next) => {
     }
 
     const participants = await loadParticipants(table.id);
-    const summary = summarizeTable(table, participants);
+    const latestRecalculation = await loadLatestRecalculation(table.id);
+    const summary = summarizeTable(table, participants, { recalculation: latestRecalculation });
     const isParticipantsMessage = String(req.body?.type || "").trim().toLowerCase() === "participantes";
     const complete = !isParticipantsMessage && summary.is_complete;
     const installmentCents = summary.has_active_pending
@@ -459,9 +494,10 @@ router.post("/:id/participants", requireOwner, async (req, res, next) => {
       [table.id, name.slice(0, 80), posRows[0].next]
     );
     const participants = await loadParticipants(table.id);
+    const latestRecalculation = await loadLatestRecalculation(table.id);
     res.status(201).json({
       participant: rows[0],
-      summary: summarizeTable(table, participants)
+      summary: summarizeTable(table, participants, { recalculation: latestRecalculation })
     });
   } catch (error) {
     next(error);
@@ -499,6 +535,7 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
 
     const table = await loadOwned(req.params.id, req.userId);
     const beforeParticipants = await loadParticipants(existing.table_id);
+    const latestRecalculation = await loadLatestRecalculation(existing.table_id);
 
     /*
      * Ao marcar como pago, congela o valor da cota daquele momento. Assim, um
@@ -515,7 +552,9 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
           ? { ...participant, participation_status: participationStatus }
           : participant
       ));
-      const pricedSummary = summarizeTable(table, pricedParticipants);
+      const pricedSummary = summarizeTable(table, pricedParticipants, {
+        recalculation: latestRecalculation
+      });
       paidCents = participationStatus === PARTICIPATION_WITHDRAWN
         ? Number(table.installment_cents) || 0
         : participantDueCents({ ...existing, participation_status: participationStatus }, pricedSummary);
@@ -532,7 +571,7 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
     const participants = await loadParticipants(existing.table_id);
     res.json({
       participant: rows[0],
-      summary: summarizeTable(table, participants)
+      summary: summarizeTable(table, participants, { recalculation: latestRecalculation })
     });
   } catch (error) {
     next(error);
@@ -548,9 +587,329 @@ router.delete("/:id/participants/:pid", requireOwner, async (req, res, next) => 
     await query("DELETE FROM participants WHERE id = $1", [existing.id]);
     const table = await loadOwned(req.params.id, req.userId);
     const participants = await loadParticipants(existing.table_id);
-    res.json({ ok: true, summary: summarizeTable(table, participants) });
+    const latestRecalculation = await loadLatestRecalculation(existing.table_id);
+    res.json({
+      ok: true,
+      summary: summarizeTable(table, participants, { recalculation: latestRecalculation })
+    });
   } catch (error) {
     next(error);
+  }
+});
+
+/* ---------- Recálculo de contribuições (somente organizador) ---------- */
+
+function parseRecalculationCents(value, label, { required = false } = {}) {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    if (required) return { error: `Informe ${label}.` };
+    return { value: 0 };
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return { error: `${label} inválido.` };
+  const rounded = Math.round(n);
+  if (!Number.isSafeInteger(rounded) || rounded > 2_000_000_000) {
+    return { error: `${label} inválido.` };
+  }
+  return { value: rounded };
+}
+
+function legacyGoalCents(table, participants) {
+  const explicit = toCents(table?.total_goal_cents, 0);
+  if (explicit > 0) return explicit;
+  return participants.length * toCents(table?.installment_cents, 0);
+}
+
+/*
+ * Lê os valores do recálculo e recalcula tudo no servidor a partir dos
+ * participantes atuais do banco. O cliente só informa os parâmetros; nunca
+ * envia a distribuição nem a quantidade de ativos como fonte de verdade.
+ */
+function parseRecalculationInput(body, table, participants, latest) {
+  const newTotal = parseRecalculationCents(body?.new_total_cents, "o novo valor total", { required: true });
+  if (newTotal.error) return { error: newTotal.error };
+  if (newTotal.value <= 0) return { error: "Informe um novo valor total maior que zero." };
+
+  const estorno = parseRecalculationCents(body?.estorno_cents ?? 0, "o valor de estorno/despesas");
+  if (estorno.error) return { error: estorno.error };
+
+  const legacyGoal = legacyGoalCents(table, participants);
+  const fallbackOriginal = latest?.original_total_cents !== undefined && latest?.original_total_cents !== null
+    ? Number(latest.original_total_cents)
+    : legacyGoal;
+  const original = parseRecalculationCents(
+    body?.original_total_cents === undefined ? fallbackOriginal : body.original_total_cents,
+    "o valor original"
+  );
+  if (original.error) return { error: original.error };
+
+  const previousTotalCents = latest ? Number(latest.new_total_cents) || 0 : legacyGoal;
+  const notes = String(body?.notes ?? "").trim().slice(0, 500);
+
+  return {
+    values: {
+      newTotalCents: newTotal.value,
+      estornoCents: estorno.value,
+      originalTotalCents: original.value,
+      previousTotalCents,
+      notes
+    }
+  };
+}
+
+function buildRecalculationPlan(table, participants, latest, body) {
+  const parsed = parseRecalculationInput(body, table, participants, latest);
+  if (parsed.error) return { error: parsed.error, status: 400 };
+  const plan = calculateRecalculation(participants, {
+    installmentCents: table.installment_cents,
+    ...parsed.values
+  });
+  if (plan.active_count === 0) {
+    return { error: "Não há participantes ativos para recalcular.", status: 400 };
+  }
+  return { plan, values: parsed.values };
+}
+
+router.get("/:id/recalculations", requireOwner, async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(String(req.params.id))) {
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+    const table = await loadOwned(req.params.id, req.userId);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    res.json({ recalculations: await loadRecalculations(table.id) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/:id/recalculations/preview", requireOwner, async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(String(req.params.id))) {
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+    const table = await loadOwned(req.params.id, req.userId);
+    if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
+    const participants = await loadParticipants(table.id);
+    const latest = await loadLatestRecalculation(table.id);
+    const built = buildRecalculationPlan(table, participants, latest, req.body || {});
+    if (built.error) return res.status(built.status).json({ error: built.error });
+    res.json({ preview: built.plan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/:id/recalculations", requireOwner, async (req, res, next) => {
+  let client;
+  let inTransaction = false;
+  try {
+    if (!UUID_RE.test(String(req.params.id))) {
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+    inTransaction = true;
+
+    // Trava a tabela do tenant e os participantes para o cálculo e a gravação
+    // do histórico acontecerem sobre o mesmo retrato consistente.
+    const { rows: tableRows } = await client.query(
+      "SELECT * FROM payment_tables WHERE id = $1 AND user_id = $2 FOR UPDATE",
+      [req.params.id, req.userId]
+    );
+    const table = tableRows[0];
+    if (!table) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+
+    const { rows: participantRows } = await client.query(
+      `SELECT id, name, paid, paid_cents, participation_status, note, position
+         FROM participants
+        WHERE table_id = $1
+        ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
+                 position, name
+        FOR UPDATE`,
+      [table.id]
+    );
+    const { rows: latestRows } = await client.query(
+      `SELECT *
+         FROM table_recalculations
+        WHERE table_id = $1 AND reverted_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1`,
+      [table.id]
+    );
+    const latest = latestRows[0] || null;
+
+    const built = buildRecalculationPlan(table, participantRows, latest, req.body || {});
+    if (built.error) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(built.status).json({ error: built.error });
+    }
+    const { plan, values } = built;
+
+    const { rows: inserted } = await client.query(
+      `INSERT INTO table_recalculations
+         (table_id, user_id, original_total_cents, previous_total_cents,
+          new_total_cents, estorno_cents, active_count, withdrawn_count,
+          quota_base_cents, quota_remainder_cents, per_participant_cents,
+          paid_total_cents, remaining_total_cents, surplus_cents,
+          withdrawn_paid_cents, notes, distribution)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+       RETURNING *`,
+      [
+        table.id,
+        req.userId,
+        values.originalTotalCents,
+        values.previousTotalCents,
+        plan.new_total_cents,
+        plan.estorno_cents,
+        plan.active_count,
+        plan.withdrawn_count,
+        plan.quota_base_cents,
+        plan.quota_remainder_cents,
+        plan.per_participant_cents,
+        plan.paid_total_cents,
+        plan.remaining_total_cents,
+        plan.surplus_cents,
+        plan.withdrawn_paid_cents,
+        plan.notes,
+        JSON.stringify(plan.distribution)
+      ]
+    );
+    const recalculation = inserted[0];
+
+    await client.query("COMMIT");
+    inTransaction = false;
+
+    res.status(201).json({
+      recalculation,
+      table: withSummary(table, participantRows, recalculation)
+    });
+  } catch (error) {
+    if (inTransaction && client) await client.query("ROLLBACK").catch(() => {});
+    next(error);
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.post("/:id/recalculations/:recalculationId/rollback", requireOwner, async (req, res, next) => {
+  let client;
+  let inTransaction = false;
+  try {
+    if (!UUID_RE.test(String(req.params.id))) {
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+    if (!UUID_RE.test(String(req.params.recalculationId))) {
+      return res.status(404).json({ error: "Recálculo não encontrado." });
+    }
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+    inTransaction = true;
+
+    // Mesma ordem de trava da confirmação do recálculo: primeiro a tabela
+    // do tenant, depois o histórico. Assim rollback e novo recálculo não
+    // produzem estados divergentes em requisições simultâneas.
+    const { rows: tableRows } = await client.query(
+      "SELECT * FROM payment_tables WHERE id = $1 AND user_id = $2 FOR UPDATE",
+      [req.params.id, req.userId]
+    );
+    const table = tableRows[0];
+    if (!table) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+
+    const { rows: targetRows } = await client.query(
+      `SELECT *
+         FROM table_recalculations
+        WHERE id = $1 AND table_id = $2
+        FOR UPDATE`,
+      [req.params.recalculationId, table.id]
+    );
+    const target = targetRows[0];
+    if (!target) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Recálculo não encontrado." });
+    }
+    if (target.reverted_at) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(409).json({ error: "Este recálculo já foi desfeito." });
+    }
+
+    const { rows: latestRows } = await client.query(
+      `SELECT id
+         FROM table_recalculations
+        WHERE table_id = $1 AND reverted_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        FOR UPDATE`,
+      [table.id]
+    );
+    if (!latestRows[0] || latestRows[0].id !== target.id) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(409).json({ error: "Só é possível desfazer o recálculo mais recente." });
+    }
+
+    // Rollback lógico: o registro e a distribuição continuam no histórico,
+    // apenas marcados como desfeitos. Pagamentos e outras tabelas não mudam.
+    const { rows: revertedRows } = await client.query(
+      `UPDATE table_recalculations
+          SET reverted_at = now()
+        WHERE id = $1 AND table_id = $2 AND reverted_at IS NULL
+        RETURNING *`,
+      [target.id, table.id]
+    );
+    const reverted = revertedRows[0];
+
+    const { rows: participantRows } = await client.query(
+      `SELECT id, name, paid, paid_cents, participation_status, note, position
+         FROM participants
+        WHERE table_id = $1
+        ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
+                 position, name`,
+      [table.id]
+    );
+    const { rows: activeRows } = await client.query(
+      `SELECT *
+         FROM table_recalculations
+        WHERE table_id = $1 AND reverted_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1`,
+      [table.id]
+    );
+    const latest = activeRows[0] || null;
+    const { rows: historyRows } = await client.query(
+      `SELECT *
+         FROM table_recalculations
+        WHERE table_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100`,
+      [table.id]
+    );
+
+    await client.query("COMMIT");
+    inTransaction = false;
+
+    res.json({
+      recalculation: reverted,
+      table: withSummary(table, participantRows, latest),
+      recalculations: historyRows
+    });
+  } catch (error) {
+    if (inTransaction && client) await client.query("ROLLBACK").catch(() => {});
+    next(error);
+  } finally {
+    if (client) client.release();
   }
 });
 

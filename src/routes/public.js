@@ -25,8 +25,13 @@ async function loadImages(table) {
   return rows.map((row) => ({ id: row.id, url: `/api/public/${table.slug}/images/${row.id}` }));
 }
 
-function publicShape(table, participants, images = [], buffet = []) {
-  const summary = summarizeTable(table, participants);
+function publicShape(table, participants, images = [], buffet = [], latestRecalculation = null) {
+  const summary = summarizeTable(table, participants, {
+    recalculation: latestRecalculation
+  });
+  const referenceSummary = latestRecalculation
+    ? summarizeTable(table, participants)
+    : null;
   return {
     slug: table.slug,
     title: table.title,
@@ -43,12 +48,15 @@ function publicShape(table, participants, images = [], buffet = []) {
     images,
     allow_public_edit: table.allow_public_edit,
     summary,
-    participants: withParticipantAmounts(participants, summary).map((p) => ({
+    participants: withParticipantAmounts(participants, summary, { referenceSummary }).map((p) => ({
       id: p.id,
       name: p.name,
       paid: p.paid,
       participation_status: p.participation_status,
       due_cents: p.due_cents,
+      paid_amount_cents: p.paid_amount_cents,
+      reference_cents: p.reference_cents,
+      remaining_cents: p.remaining_cents,
       note: p.note
     })),
     buffet,
@@ -68,12 +76,26 @@ async function loadParticipants(tableId, runner = query) {
   return rows;
 }
 
+async function loadLatestRecalculation(tableId, runner = query) {
+  const { rows } = await runner(
+    `SELECT *
+       FROM table_recalculations
+      WHERE table_id = $1 AND reverted_at IS NULL
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1`,
+    [tableId]
+  );
+  return rows[0] || null;
+}
+
 async function publicTable(table) {
+  const latestRecalculation = await loadLatestRecalculation(table.id);
   return publicShape(
     table,
     await loadParticipants(table.id),
     await loadImages(table),
-    await loadBuffet(table)
+    await loadBuffet(table),
+    latestRecalculation
   );
 }
 
@@ -160,7 +182,10 @@ router.post("/:slug/toggle", async (req, res, next) => {
     let paidCents = null;
     if (paid) {
       const participants = await loadParticipants(table.id, client.query.bind(client));
-      const summary = summarizeTable(table, participants);
+      const latestRecalculation = await loadLatestRecalculation(table.id, client.query.bind(client));
+      const summary = summarizeTable(table, participants, {
+        recalculation: latestRecalculation
+      });
       paidCents = participant.participation_status === PARTICIPATION_WITHDRAWN
         ? Number(table.installment_cents) || 0
         : participantDueCents(participant, summary);

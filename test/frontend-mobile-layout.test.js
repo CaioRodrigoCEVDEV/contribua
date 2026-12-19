@@ -107,3 +107,43 @@ test("a seção de notificações oferece etapas opcionais e prévia rolável", 
   assert.match(ruleBody(css, ".preview-item pre"), /overflow-wrap:\s*anywhere/);
   assert.match(ruleBody(css, ".preview-item summary > span:first-child"), /min-width:\s*0/);
 });
+
+test("o modal de recálculo usa o padrão e cabe nas larguras de celular", async () => {
+  const js = await readFile(join(root, "public", "dashboard.js"), "utf8");
+  assert.match(js, /function openRecalcModal/);
+  assert.match(js, /const overlay = buildModal\(`/);
+  assert.match(js, /modal\.classList\.add\("modal-recalc"\)/);
+  assert.match(js, /id="recalc-feedback" role="status" aria-live="polite"/);
+  assert.match(js, /<th scope="col">Participante<\/th><th scope="col">Já pagou<\/th><th scope="col">Falta pagar<\/th>/);
+
+  const css = await readFile(join(root, "public", "platform.css"), "utf8");
+  assert.match(ruleBody(css, ".modal.modal-recalc"), /max-width:\s*760px/);
+  assert.match(ruleBody(css, ".recalc-entry"), /flex-wrap:\s*wrap/);
+  assert.match(ruleBody(css, ".recalc-entry"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".recalc-entry-copy"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".recalc-entry-copy small"), /overflow-wrap:\s*anywhere/);
+  assert.match(ruleBody(css, ".recalc-table-wrap"), /max-width:\s*100%/);
+  assert.match(ruleBody(css, ".recalc-table-wrap"), /overflow-x:\s*auto/);
+  assert.match(ruleBody(css, ".recalc-table"), /table-layout:\s*fixed/);
+  assert.match(ruleBody(css, ".recalc-table th, .recalc-table td"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".recalc-table th, .recalc-table td"), /overflow-wrap:\s*anywhere/);
+  assert.match(ruleBody(css, ".recalc-history-metrics div"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".recalc-history-item"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".recalc-history-tags"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".recalc-history-tags"), /flex-wrap:\s*wrap/);
+  assert.match(ruleBody(css, ".recalc-rollback-btn"), /flex:\s*0 0 auto/);
+
+  const mobile560 = css.slice(css.indexOf("@media (max-width: 560px)"));
+  assert.match(mobile560, /\.recalc-entry \.btn\s*\{[^}]*width:\s*100%/);
+  assert.match(mobile560, /\.recalc-history-tags\s*\{[^}]*width:\s*100%/);
+  assert.match(mobile560, /\.recalc-rollback-btn\s*\{[^}]*width:\s*100%/);
+  assert.match(mobile560, /\.recalc-rollback-btn\s*\{[^}]*min-height:\s*44px/);
+  assert.match(mobile560, /\.recalc-history-metrics\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+
+  const mobile520 = css.slice(css.indexOf("@media (max-width: 520px)"));
+  assert.match(mobile520, /\.recalc-actions\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(mobile520, /\.recalc-actions \.btn\s*\{[^}]*width:\s*100%/);
+  assert.match(mobile520, /\.recalc-actions \.btn\s*\{[^}]*min-height:\s*44px/);
+  // O modal de recálculo herda o limite móvel de 88dvh sem largura fixa.
+  assert.doesNotMatch(ruleBody(css, ".modal.modal-recalc"), /(?:^|[;\s])width:\s*\d+px/);
+});

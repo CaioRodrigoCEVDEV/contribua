@@ -498,6 +498,74 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .add-row input:focus { outline: none; border-color: var(--green-dark); box-shadow: 0 0 0 3px #00c98933; }
 .bulk textarea { min-height: 300px; resize: vertical; }
 
+/* ---------- Recálculo de contribuições ---------- */
+.recalc-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; min-width: 0; margin-top: 12px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+}
+.recalc-entry-copy { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.recalc-entry-copy strong { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.recalc-entry-copy small { color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.recalc-entry .btn { flex: 0 0 auto; }
+.modal.modal-recalc { max-width: 760px; }
+.recalc-form { min-width: 0; }
+.recalc-form .field { min-width: 0; margin-bottom: 12px; }
+.recalc-form .field input[readonly] { background: var(--surface-2); color: var(--muted); }
+.recalc-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.recalc-actions .btn { flex: 1 1 160px; min-height: 42px; }
+.recalc-feedback { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.recalc-feedback[hidden] { display: none; }
+.recalc-feedback.is-error { color: var(--red); }
+.recalc-feedback.is-success { color: var(--green-dark); }
+.recalc-result { min-width: 0; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.recalc-result[hidden] { display: none; }
+.recalc-result-title { margin: 0 0 4px; color: var(--ink); font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+.recalc-result-note { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.recalc-summary { margin-top: 10px; }
+.recalc-table-wrap {
+  max-width: 100%; margin-top: 12px; overflow-x: auto; overflow-y: hidden;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+}
+.recalc-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.recalc-table th, .recalc-table td {
+  min-width: 0; padding: 8px 8px; border-bottom: 1px solid var(--line);
+  text-align: left; vertical-align: top; overflow-wrap: anywhere;
+}
+.recalc-table th {
+  color: var(--muted); background: var(--surface-2); font-size: 10px; font-weight: 800;
+  letter-spacing: .5px; text-transform: uppercase;
+}
+.recalc-table th:nth-child(1) { width: 40%; }
+.recalc-table th:nth-child(2), .recalc-table td:nth-child(2),
+.recalc-table th:nth-child(3), .recalc-table td:nth-child(3) { width: 30%; text-align: right; }
+.recalc-table tbody tr:last-child td { border-bottom: 0; }
+.recalc-history-section { min-width: 0; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.recalc-history-title { margin: 0 0 10px; color: var(--ink); font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+.recalc-history-list { display: grid; gap: 10px; min-width: 0; }
+.recalc-history-item {
+  min-width: 0; padding: 12px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--surface-2);
+}
+.recalc-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.recalc-history-head strong { min-width: 0; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.recalc-history-tags { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.recalc-rollback-btn { flex: 0 0 auto; min-height: 36px; padding: 7px 12px; font-size: 12px; }
+.recalc-rollback-btn:disabled { opacity: .55; cursor: not-allowed; }
+.recalc-history-item.is-reverted { background: var(--surface); border-style: dashed; }
+.recalc-history-item.is-reverted .recalc-history-metrics strong { color: var(--muted); }
+.recalc-history-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.recalc-history-metrics div { min-width: 0; display: grid; gap: 2px; }
+.recalc-history-metrics span {
+  color: var(--muted); font-size: 10px; font-weight: 800;
+  letter-spacing: .5px; text-transform: uppercase; overflow-wrap: anywhere;
+}
+.recalc-history-metrics strong { color: var(--ink); font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.recalc-history-notes { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.recalc-history-details { min-width: 0; margin-top: 10px; }
+.recalc-history-details summary { color: var(--green-dark); font-size: 12px; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.recalc-empty { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+
 /* ---------- Notificações automáticas ---------- */
 .notifications-section { margin-top: 6px; }
 .notif-summary {
@@ -699,6 +767,10 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   .participation-toggle { grid-area: participation; justify-self: start; margin-top: 5px; }
   .participant-row .del { grid-area: del; }
   .finance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recalc-entry .btn { width: 100%; }
+  .recalc-history-tags { width: 100%; justify-content: flex-start; }
+  .recalc-rollback-btn { width: 100%; min-height: 44px; flex: 1 1 100%; }
+  .recalc-history-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .section-meta { white-space: normal; text-align: right; overflow-wrap: anywhere; }
   .notif-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .notif-times { grid-template-columns: 1fr; }
@@ -726,6 +798,8 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   .modal-actions .btn,
   .modal-actions-right .btn { width: 100%; min-height: 44px; flex: 0 0 auto; }
   .modal-actions-split > * { width: 100%; flex: 0 0 auto; }
+  .recalc-actions { flex-direction: column; align-items: stretch; }
+  .recalc-actions .btn { width: 100%; min-height: 44px; flex: 0 0 auto; }
 }
 
 /* ---------- Touch / reduced motion ---------- */

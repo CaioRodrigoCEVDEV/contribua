@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import express from "express";
 import cookieParser from "cookie-parser";
 
@@ -14,6 +14,7 @@ import collaboratorRoutes from "./routes/collaborators.js";
 import notificationRoutes from "./routes/notifications.js";
 import devRoutes from "./routes/dev.js";
 import { pool } from "./db.js";
+import { compression } from "./compression.js";
 import { startNotificationService } from "./notification-service.js";
 
 process.on("unhandledRejection", (error) => console.error("Unhandled rejection:", error));
@@ -24,8 +25,21 @@ const publicDir = join(here, "..", "public");
 
 const app = express();
 app.set("trust proxy", true);
+app.use(compression());
 app.use(express.json({ limit: "3mb" }));
 app.use(cookieParser());
+
+const templateCache = new Map();
+function readTemplate(name) {
+  if (!templateCache.has(name)) {
+    const pending = readFile(join(publicDir, name), "utf8").catch((error) => {
+      templateCache.delete(name);
+      throw error;
+    });
+    templateCache.set(name, pending);
+  }
+  return templateCache.get(name);
+}
 
 app.get("/health", async (req, res) => {
   try {
@@ -50,16 +64,22 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-app.get("/dashboard", (req, res) => res.sendFile(join(publicDir, "dashboard.html")));
+app.get("/dashboard", (req, res) => {
+  res.set("Cache-Control", "no-cache");
+  res.sendFile(join(publicDir, "dashboard.html"));
+});
 
-app.get("/buffet-admin", (req, res) => res.sendFile(join(publicDir, "buffet-admin.html")));
+app.get("/buffet-admin", (req, res) => {
+  res.set("Cache-Control", "no-cache");
+  res.sendFile(join(publicDir, "buffet-admin.html"));
+});
 
 app.get("/t/:slug/og-image", async (req, res, next) => {
   try {
     const { rows } = await pool.query("SELECT header_image FROM payment_tables WHERE slug = $1", [req.params.slug]);
     const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(rows[0]?.header_image || "");
     if (match) {
-      res.set("Cache-Control", "public, max-age=3600");
+      res.set("Cache-Control", "public, max-age=86400");
       return res.type(match[1]).send(Buffer.from(match[2], "base64"));
     }
     res.set("Cache-Control", "public, max-age=86400");
@@ -71,12 +91,13 @@ app.get("/t/:slug/og-image", async (req, res, next) => {
 
 app.get("/t/:slug", async (req, res, next) => {
   try {
-    const html = await readFile(join(publicDir, "poster.html"), "utf8");
+    const html = await readTemplate("poster.html");
     const { rows } = await pool.query(
       "SELECT title, subtitle FROM payment_tables WHERE slug = $1",
       [req.params.slug]
     );
     const table = rows[0];
+    res.set("Cache-Control", "public, max-age=60");
     if (!table) return res.type("html").send(html);
 
     const base = `${req.protocol}://${req.get("host")}`;
@@ -109,12 +130,13 @@ app.get("/t/:slug", async (req, res, next) => {
 
 app.get("/t/:slug/buffet", async (req, res, next) => {
   try {
-    const html = await readFile(join(publicDir, "buffet-page.html"), "utf8");
+    const html = await readTemplate("buffet-page.html");
     const { rows } = await pool.query(
       "SELECT title FROM payment_tables WHERE slug = $1",
       [req.params.slug]
     );
     const table = rows[0];
+    res.set("Cache-Control", "public, max-age=60");
     if (!table) return res.type("html").send(html);
     const title = `${table.title || "Buffet"} — Buffet`;
     const out = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
@@ -124,7 +146,26 @@ app.get("/t/:slug/buffet", async (req, res, next) => {
   }
 });
 
-app.use(express.static(publicDir));
+/*
+ * Arquivos estáticos: JS/CSS revalidam por ETag depois de 5 minutos; imagens e
+ * fontes ficam em cache por uma semana; HTML e service worker sempre revalidam
+ * para que um deploy novo chegue sem depender de limpar o cache do navegador.
+ */
+app.use(express.static(publicDir, {
+  etag: true,
+  lastModified: true,
+  setHeaders(res, filePath) {
+    const name = basename(filePath);
+    const ext = extname(filePath).toLowerCase();
+    if (name === "sw.js" || ext === ".html") {
+      res.setHeader("Cache-Control", "no-cache");
+    } else if (/\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf)$/i.test(filePath)) {
+      res.setHeader("Cache-Control", "public, max-age=604800");
+    } else {
+      res.setHeader("Cache-Control", "public, max-age=300");
+    }
+  }
+}));
 
 // Harness de pior caso (break-ui): existe só fora de produção.
 if (process.env.NODE_ENV !== "production") {

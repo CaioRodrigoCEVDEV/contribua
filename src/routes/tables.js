@@ -181,7 +181,18 @@ async function loadImages(table) {
   return rows.map((row) => ({ id: row.id, url: `/api/public/${table.slug}/images/${row.id}` }));
 }
 
+function headerImageUrl(slug, updatedAt) {
+  const stamp = updatedAt ? new Date(updatedAt).getTime() : NaN;
+  const version = Number.isFinite(stamp) ? `?v=${stamp}` : "";
+  return `/api/public/${encodeURIComponent(slug)}/header-image${version}`;
+}
+
 function withStats(row) {
+  const headerImage = row.header_image !== undefined
+    ? row.header_image
+    : row.has_header_image
+      ? headerImageUrl(row.slug, row.updated_at)
+      : "";
   return {
     id: row.id,
     slug: row.slug,
@@ -193,7 +204,7 @@ function withStats(row) {
     total_goal_cents: row.total_goal_cents,
     pix_name: row.pix_name,
     pix_key: row.pix_key,
-    header_image: row.header_image,
+    header_image: headerImage,
     location_address: row.location_address,
     location_url: row.location_url,
     allow_public_edit: row.allow_public_edit,
@@ -214,7 +225,8 @@ router.get("/", async (req, res, next) => {
   try {
     if (req.account.role === "buffet") {
       const { rows } = await query(
-        `SELECT t.id, t.slug, t.title, t.subtitle, t.header_image,
+        `SELECT t.id, t.slug, t.title, t.subtitle, t.updated_at,
+                (t.header_image <> '') AS has_header_image,
                 COUNT(b.id)::int AS buffet_items
            FROM payment_tables t
            JOIN buffet_editors e ON e.table_id = t.id
@@ -224,11 +236,19 @@ router.get("/", async (req, res, next) => {
           ORDER BY t.created_at DESC`,
         [req.account.id, req.account.ownerId]
       );
-      return res.json({ tables: rows, role: "buffet" });
+      const tables = rows.map(({ has_header_image: hasHeaderImage, updated_at: updatedAt, ...row }) => ({
+        ...row,
+        header_image: hasHeaderImage ? headerImageUrl(row.slug, updatedAt) : ""
+      }));
+      return res.json({ tables, role: "buffet" });
     }
 
     const { rows } = await query(
-      `SELECT t.*,
+      `SELECT t.id, t.slug, t.title, t.subtitle, t.installment_label,
+              t.installment_due, t.installment_cents, t.total_goal_cents,
+              t.pix_name, t.pix_key, t.location_address, t.location_url,
+              t.allow_public_edit, t.event_status, t.visits, t.created_at,
+              t.updated_at, (t.header_image <> '') AS has_header_image,
               COUNT(p.id) AS total_participants,
               COUNT(p.id) FILTER (WHERE p.paid) AS paid_participants,
               COUNT(p.id) FILTER (WHERE p.participation_status = 'active') AS active_participants,
@@ -276,10 +296,12 @@ router.post("/", requireOwner, async (req, res, next) => {
     );
     const table = rows[0];
 
-    for (let i = 0; i < cleanNames.length; i += 1) {
+    if (cleanNames.length) {
       await client.query(
-        "INSERT INTO participants (table_id, name, position) VALUES ($1, $2, $3)",
-        [table.id, cleanNames[i], i]
+        `INSERT INTO participants (table_id, name, position)
+         SELECT $1, input.name, input.ord::int - 1
+           FROM unnest($2::text[]) WITH ORDINALITY AS input(name, ord)`,
+        [table.id, cleanNames]
       );
     }
 
@@ -354,14 +376,19 @@ router.get("/:id", requireOwner, async (req, res, next) => {
   try {
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
-    const participants = await loadParticipants(table.id);
-    const latestRecalculation = await loadLatestRecalculation(table.id);
+    const [participants, latestRecalculation, recalculations, images, buffet] = await Promise.all([
+      loadParticipants(table.id),
+      loadLatestRecalculation(table.id),
+      loadRecalculations(table.id),
+      loadImages(table),
+      loadBuffet(table)
+    ]);
     res.json({
       table: {
         ...withSummary(table, participants, latestRecalculation),
-        recalculations: await loadRecalculations(table.id),
-        images: await loadImages(table),
-        buffet: await loadBuffet(table)
+        recalculations,
+        images,
+        buffet
       }
     });
   } catch (error) {
@@ -392,8 +419,10 @@ router.put("/:id", requireOwner, async (req, res, next) => {
         fields.allow_public_edit, fields.event_status, req.params.id, req.userId
       ]
     );
-    const participants = await loadParticipants(req.params.id);
-    const latestRecalculation = await loadLatestRecalculation(req.params.id);
+    const [participants, latestRecalculation] = await Promise.all([
+      loadParticipants(req.params.id),
+      loadLatestRecalculation(req.params.id)
+    ]);
     res.json({ table: withSummary(rows[0], participants, latestRecalculation) });
   } catch (error) {
     next(error);
@@ -500,8 +529,10 @@ router.post("/:id/participants", requireOwner, async (req, res, next) => {
        RETURNING id, name, paid, participation_status, note, position`,
       [table.id, name.slice(0, 80), posRows[0].next]
     );
-    const participants = await loadParticipants(table.id);
-    const latestRecalculation = await loadLatestRecalculation(table.id);
+    const [participants, latestRecalculation] = await Promise.all([
+      loadParticipants(table.id),
+      loadLatestRecalculation(table.id)
+    ]);
     const view = withSummary(table, participants, latestRecalculation);
     res.status(201).json({
       participant: view.participants.find((p) => p.id === rows[0].id) || rows[0],
@@ -542,9 +573,11 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
       participationStatus = normalizeParticipationStatus(req.body.participation_status);
     }
 
-    const table = await loadOwned(req.params.id, req.userId);
-    const beforeParticipants = await loadParticipants(existing.table_id);
-    const latestRecalculation = await loadLatestRecalculation(existing.table_id);
+    const [table, beforeParticipants, latestRecalculation] = await Promise.all([
+      loadOwned(req.params.id, req.userId),
+      loadParticipants(existing.table_id),
+      loadLatestRecalculation(existing.table_id)
+    ]);
 
     /*
      * Ao marcar como pago, congela o valor da cota daquele momento. Assim, um
@@ -596,9 +629,11 @@ router.delete("/:id/participants/:pid", requireOwner, async (req, res, next) => 
       return res.status(404).json({ error: "Participante não encontrado." });
     }
     await query("DELETE FROM participants WHERE id = $1", [existing.id]);
-    const table = await loadOwned(req.params.id, req.userId);
-    const participants = await loadParticipants(existing.table_id);
-    const latestRecalculation = await loadLatestRecalculation(existing.table_id);
+    const [table, participants, latestRecalculation] = await Promise.all([
+      loadOwned(req.params.id, req.userId),
+      loadParticipants(existing.table_id),
+      loadLatestRecalculation(existing.table_id)
+    ]);
     const view = withSummary(table, participants, latestRecalculation);
     res.json({
       ok: true,
@@ -702,8 +737,10 @@ router.post("/:id/recalculations/preview", requireOwner, async (req, res, next) 
     }
     const table = await loadOwned(req.params.id, req.userId);
     if (!table) return res.status(404).json({ error: "Tabela não encontrada." });
-    const participants = await loadParticipants(table.id);
-    const latest = await loadLatestRecalculation(table.id);
+    const [participants, latest] = await Promise.all([
+      loadParticipants(table.id),
+      loadLatestRecalculation(table.id)
+    ]);
     const built = buildRecalculationPlan(table, participants, latest, req.body || {});
     if (built.error) return res.status(built.status).json({ error: built.error });
     res.json({ preview: built.plan });

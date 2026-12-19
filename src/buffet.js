@@ -92,7 +92,7 @@ export function buildBuffet(items, claims, slug) {
     const itemClaims = claimsByItem.get(item.id) || [];
     const storedImage = typeof item.image === "string" ? item.image : "";
     const image = correctLegacyAutoImage(storedImage, item.name);
-    const hasImage = image ? true : item.image === undefined && Boolean(item.has_image);
+    const hasImage = Boolean(image || item.has_image);
     const imageUrl = !hasImage
       ? ""
       : image.startsWith("/buffet/")
@@ -114,25 +114,32 @@ export function buildBuffet(items, claims, slug) {
 }
 
 export async function loadBuffet(table) {
-  const { rows: items } = await query(
-    `SELECT id, name, description, category, image
-       FROM buffet_items
-      WHERE table_id = $1
-      ORDER BY position, created_at`,
-    [table.id]
-  );
-  if (!items.length) return [];
-
-  const { rows: claims } = await query(
-    `SELECT c.id, c.item_id, c.participant_id, c.name
-       FROM buffet_claims c
-       JOIN buffet_items i ON i.id = c.item_id
-      WHERE i.table_id = $1
-      ORDER BY c.created_at, c.id`,
-    [table.id]
-  );
-
-  return buildBuffet(items, claims, table.slug);
+  /*
+   * Fotos enviadas são data URLs grandes; a listagem só precisa saber se o
+   * item tem foto e do caminho das fotos automáticas (/buffet/...). O conteúdo
+   * enviado continua sendo servido pela rota dedicada da imagem.
+   */
+  const [itemsResult, claimsResult] = await Promise.all([
+    query(
+      `SELECT id, name, description, category,
+              CASE WHEN image LIKE '/buffet/%' THEN image ELSE '' END AS image,
+              (image <> '') AS has_image
+         FROM buffet_items
+        WHERE table_id = $1
+        ORDER BY position, created_at`,
+      [table.id]
+    ),
+    query(
+      `SELECT c.id, c.item_id, c.participant_id, c.name
+         FROM buffet_claims c
+         JOIN buffet_items i ON i.id = c.item_id
+        WHERE i.table_id = $1
+        ORDER BY c.created_at, c.id`,
+      [table.id]
+    )
+  ]);
+  if (!itemsResult.rows.length) return [];
+  return buildBuffet(itemsResult.rows, claimsResult.rows, table.slug);
 }
 
 export function buffetSummary(buffet) {

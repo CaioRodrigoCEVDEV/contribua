@@ -13,8 +13,21 @@ import {
 const router = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const PUBLIC_TABLE_COLUMNS = `id, slug, title, subtitle, installment_label, installment_due,
+  installment_cents, total_goal_cents, pix_name, pix_key, location_address,
+  location_url, allow_public_edit, updated_at, (header_image <> '') AS has_header_image`;
+
+function headerImageUrl(slug, updatedAt) {
+  const stamp = updatedAt ? new Date(updatedAt).getTime() : NaN;
+  const version = Number.isFinite(stamp) ? `?v=${stamp}` : "";
+  return `/api/public/${encodeURIComponent(slug)}/header-image${version}`;
+}
+
 async function loadBySlug(slug) {
-  const { rows } = await query("SELECT * FROM payment_tables WHERE slug = $1", [slug]);
+  const { rows } = await query(
+    `SELECT ${PUBLIC_TABLE_COLUMNS} FROM payment_tables WHERE slug = $1`,
+    [slug]
+  );
   return rows[0] || null;
 }
 
@@ -33,6 +46,7 @@ function publicShape(table, participants, images = [], buffet = [], latestRecalc
   const referenceSummary = latestRecalculation
     ? summarizeTable(table, participants)
     : null;
+  const hasHeaderImage = table.header_image ? true : Boolean(table.has_header_image);
   return {
     slug: table.slug,
     title: table.title,
@@ -43,7 +57,7 @@ function publicShape(table, participants, images = [], buffet = [], latestRecalc
     total_goal_cents: table.total_goal_cents,
     pix_name: table.pix_name,
     pix_key: table.pix_key,
-    header_image: table.header_image,
+    header_image: hasHeaderImage ? headerImageUrl(table.slug, table.updated_at) : "",
     location_address: table.location_address,
     location_url: table.location_url,
     images,
@@ -103,20 +117,42 @@ async function loadLatestRecalculation(tableId, runner = query) {
 }
 
 async function publicTable(table) {
-  const latestRecalculation = await loadLatestRecalculation(table.id);
-  return publicShape(
-    table,
-    await loadParticipants(table.id),
-    await loadImages(table),
-    await loadBuffet(table),
-    latestRecalculation
-  );
+  const [participants, images, buffet, latestRecalculation] = await Promise.all([
+    loadParticipants(table.id),
+    loadImages(table),
+    loadBuffet(table),
+    loadLatestRecalculation(table.id)
+  ]);
+  return publicShape(table, participants, images, buffet, latestRecalculation);
 }
+
+router.get("/:slug/header-image", async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      "SELECT header_image FROM payment_tables WHERE slug = $1",
+      [req.params.slug]
+    );
+    const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(rows[0]?.header_image || "");
+    if (!match) {
+      res.set("Cache-Control", "no-store");
+      return res.status(404).end();
+    }
+    res.set(
+      "Cache-Control",
+      req.query.v ? "public, max-age=31536000, immutable" : "public, max-age=3600"
+    );
+    res.type(match[1]).send(Buffer.from(match[2], "base64"));
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get("/:slug", async (req, res, next) => {
   try {
     const { rows: tableRows } = await query(
-      "UPDATE payment_tables SET visits = visits + 1 WHERE slug = $1 RETURNING *",
+      `UPDATE payment_tables SET visits = visits + 1
+        WHERE slug = $1
+        RETURNING ${PUBLIC_TABLE_COLUMNS}`,
       [req.params.slug]
     );
     const table = tableRows[0];
@@ -244,7 +280,7 @@ router.post("/:slug/remaining", async (req, res, next) => {
     inTransaction = true;
 
     const { rows: tableRows } = await client.query(
-      "SELECT * FROM payment_tables WHERE id = $1 FOR UPDATE",
+      `SELECT ${PUBLIC_TABLE_COLUMNS} FROM payment_tables WHERE id = $1 FOR UPDATE`,
       [initialTable.id]
     );
     const table = tableRows[0];

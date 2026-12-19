@@ -48,10 +48,11 @@ export function resolvePublicBaseUrl(env = process.env) {
 }
 
 /**
- * Decide, para um evento e um instante, se existe uma notificação a enviar.
- * Função pura (não escreve no banco) usada pelo agendador e pelos testes.
+ * Pré-verificação pura de data, estágio e janela de horário. Não depende dos
+ * participantes, então o agendador só vai ao banco buscar participantes
+ * quando o evento realmente está dentro de uma janela de envio.
  */
-export function planEventNotifications(event, participants, {
+function planEventTiming(event, {
   now = new Date(),
   timeZone = DEFAULT_TIME_ZONE,
   graceMinutes = DEFAULT_GRACE_MINUTES
@@ -76,22 +77,13 @@ export function planEventNotifications(event, participants, {
   const stage = resolveReminderStage(daysUntil, event.reminder_days);
   if (!stage) return { skip: "no_stage", due, daysUntil, local };
 
-  const summary = summarizeParticipants(participants, {
-    installmentCents: event.installment_cents,
-    totalGoalCents: event.total_goal_cents
-  });
-
-  if (summary.active === 0) return { skip: "no_active_participants", due, daysUntil, local, stage, summary };
-  if (summary.active_pending === 0) return { skip: "all_paid", due, daysUntil, local, stage, summary };
-  if (summary.pending_cents <= 0) return { skip: "nothing_pending", due, daysUntil, local, stage, summary };
-
   const frequency = event.frequency === "weekdays" ? "weekdays" : "daily";
   const weekdays = normalizeWeekdays(event.weekdays);
   if (frequency === "weekdays" && !weekdays.length) {
-    return { skip: "no_weekdays", due, daysUntil, local, stage, summary };
+    return { skip: "no_weekdays", due, daysUntil, local, stage };
   }
   if (!isWeekdayAllowed(local.dateKey, frequency, weekdays)) {
-    return { skip: "weekday_not_allowed", due, daysUntil, local, stage, summary };
+    return { skip: "weekday_not_allowed", due, daysUntil, local, stage };
   }
 
   const anchor = event.rotation_anchor_date
@@ -101,7 +93,7 @@ export function planEventNotifications(event, participants, {
 
   const config = { ...event, rotation_anchor_date: anchor };
   const slots = duePeriodsAt(config, local.dateKey, local.minutes, graceMinutes);
-  if (!slots.length) return { skip: "outside_slot", due, daysUntil, local, stage, summary, slots };
+  if (!slots.length) return { skip: "outside_slot", due, daysUntil, local, stage, slots };
 
   return {
     skip: null,
@@ -109,12 +101,35 @@ export function planEventNotifications(event, participants, {
     daysUntil,
     local,
     stage,
-    summary,
     slots,
     anchor,
     frequency,
     timeZone: effectiveTimeZone
   };
+}
+
+function planWithParticipants(event, participants, timing) {
+  const { due, daysUntil, local, stage } = timing;
+  const summary = summarizeParticipants(participants, {
+    installmentCents: event.installment_cents,
+    totalGoalCents: event.total_goal_cents
+  });
+
+  if (summary.active === 0) return { skip: "no_active_participants", due, daysUntil, local, stage, summary };
+  if (summary.active_pending === 0) return { skip: "all_paid", due, daysUntil, local, stage, summary };
+  if (summary.pending_cents <= 0) return { skip: "nothing_pending", due, daysUntil, local, stage, summary };
+
+  return { ...timing, summary };
+}
+
+/**
+ * Decide, para um evento e um instante, se existe uma notificação a enviar.
+ * Função pura (não escreve no banco) usada pelo agendador e pelos testes.
+ */
+export function planEventNotifications(event, participants, options = {}) {
+  const timing = planEventTiming(event, options);
+  if (timing.skip) return timing;
+  return planWithParticipants(event, participants, timing);
 }
 
 function buildDedupeKey(tableId, dateKey, period, stage) {
@@ -139,8 +154,13 @@ async function processEvent(event, {
   timeoutMs,
   logger
 }) {
+  const timing = planEventTiming(event, { now, graceMinutes });
+  if (timing.skip) {
+    return { sent: 0, failed: 0, skipped: timing.skip };
+  }
+
   const participants = await store.loadParticipants(event.table_id);
-  const plan = planEventNotifications(event, participants, { now, graceMinutes });
+  const plan = planWithParticipants(event, participants, timing);
 
   if (plan.skip) {
     return { sent: 0, failed: 0, skipped: plan.skip };

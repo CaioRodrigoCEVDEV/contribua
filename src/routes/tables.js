@@ -5,6 +5,7 @@ import { uniqueSlug } from "../slug.js";
 import { decryptSecret } from "../crypto.js";
 import { generateWhatsappMessage } from "../openai.js";
 import { loadBuffet, normalizeCategory } from "../buffet.js";
+import { setRemainderPayment } from "../remainder.js";
 import {
   PARTICIPATION_WITHDRAWN,
   calculateRecalculation,
@@ -107,7 +108,13 @@ async function loadManagedTable(tableId, account) {
 
 async function loadParticipants(tableId, runner = query) {
   const { rows } = await runner(
-    `SELECT id, name, paid, paid_cents, participation_status, note, position
+    `SELECT id, name, paid, paid_cents, participation_status, note, position,
+            COALESCE((
+              SELECT SUM(remainder.amount_cents)
+                FROM participant_remainder_payments remainder
+               WHERE remainder.participant_id = participants.id
+                 AND remainder.reverted_at IS NULL
+            ), 0)::int AS extra_paid_cents
        FROM participants
       WHERE table_id = $1
       ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
@@ -495,9 +502,11 @@ router.post("/:id/participants", requireOwner, async (req, res, next) => {
     );
     const participants = await loadParticipants(table.id);
     const latestRecalculation = await loadLatestRecalculation(table.id);
+    const view = withSummary(table, participants, latestRecalculation);
     res.status(201).json({
-      participant: rows[0],
-      summary: summarizeTable(table, participants, { recalculation: latestRecalculation })
+      participant: view.participants.find((p) => p.id === rows[0].id) || rows[0],
+      summary: view.summary,
+      table: view
     });
   } catch (error) {
     next(error);
@@ -569,9 +578,11 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
       [name, paid, paidCents, participationStatus, note, existing.id]
     );
     const participants = await loadParticipants(existing.table_id);
+    const view = withSummary(table, participants, latestRecalculation);
     res.json({
-      participant: rows[0],
-      summary: summarizeTable(table, participants, { recalculation: latestRecalculation })
+      participant: view.participants.find((p) => p.id === rows[0].id) || rows[0],
+      summary: view.summary,
+      table: view
     });
   } catch (error) {
     next(error);
@@ -588,9 +599,11 @@ router.delete("/:id/participants/:pid", requireOwner, async (req, res, next) => 
     const table = await loadOwned(req.params.id, req.userId);
     const participants = await loadParticipants(existing.table_id);
     const latestRecalculation = await loadLatestRecalculation(existing.table_id);
+    const view = withSummary(table, participants, latestRecalculation);
     res.json({
       ok: true,
-      summary: summarizeTable(table, participants, { recalculation: latestRecalculation })
+      summary: view.summary,
+      table: view
     });
   } catch (error) {
     next(error);
@@ -725,7 +738,13 @@ router.post("/:id/recalculations", requireOwner, async (req, res, next) => {
     }
 
     const { rows: participantRows } = await client.query(
-      `SELECT id, name, paid, paid_cents, participation_status, note, position
+      `SELECT id, name, paid, paid_cents, participation_status, note, position,
+              COALESCE((
+                SELECT SUM(remainder.amount_cents)
+                  FROM participant_remainder_payments remainder
+                 WHERE remainder.participant_id = participants.id
+                   AND remainder.reverted_at IS NULL
+              ), 0)::int AS extra_paid_cents
          FROM participants
         WHERE table_id = $1
         ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
@@ -872,7 +891,13 @@ router.post("/:id/recalculations/:recalculationId/rollback", requireOwner, async
     const reverted = revertedRows[0];
 
     const { rows: participantRows } = await client.query(
-      `SELECT id, name, paid, paid_cents, participation_status, note, position
+      `SELECT id, name, paid, paid_cents, participation_status, note, position,
+              COALESCE((
+                SELECT SUM(remainder.amount_cents)
+                  FROM participant_remainder_payments remainder
+                 WHERE remainder.participant_id = participants.id
+                   AND remainder.reverted_at IS NULL
+              ), 0)::int AS extra_paid_cents
          FROM participants
         WHERE table_id = $1
         ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
@@ -1091,4 +1116,84 @@ router.delete("/:id/buffet/:itemId", async (req, res, next) => {
   }
 });
 
+router.post("/:id/participants/:pid/remaining", requireOwner, async (req, res, next) => {
+  let client;
+  let inTransaction = false;
+  try {
+    if (!UUID_RE.test(String(req.params.id))) {
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+    if (!UUID_RE.test(String(req.params.pid))) {
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+    if (typeof req.body?.paid !== "boolean") {
+      return res.status(400).json({ error: "Informe se o restante foi pago." });
+    }
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+    inTransaction = true;
+
+    const { rows: tableRows } = await client.query(
+      "SELECT * FROM payment_tables WHERE id = $1 AND user_id = $2 FOR UPDATE",
+      [req.params.id, req.userId]
+    );
+    const table = tableRows[0];
+    if (!table) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+
+    const { rows: participantRows } = await client.query(
+      `SELECT id, name, paid, paid_cents, participation_status, note, position
+         FROM participants
+        WHERE id = $1 AND table_id = $2
+        FOR UPDATE`,
+      [req.params.pid, table.id]
+    );
+    const participant = participantRows[0];
+    if (!participant) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+
+    const runner = client.query.bind(client);
+    const participants = await loadParticipants(table.id, runner);
+    const latest = await loadLatestRecalculation(table.id, runner);
+    const summary = summarizeTable(table, participants, { recalculation: latest });
+    const result = await setRemainderPayment(client, {
+      table,
+      participant,
+      summary,
+      paid: req.body.paid
+    });
+    if (result.error) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    const afterParticipants = await loadParticipants(table.id, runner);
+    const view = withSummary(table, afterParticipants, latest);
+    await client.query("COMMIT");
+    inTransaction = false;
+
+    res.json({
+      ok: true,
+      changed: Boolean(result.changed),
+      participant: view.participants.find((p) => p.id === participant.id) || participant,
+      summary: view.summary,
+      table: view
+    });
+  } catch (error) {
+    if (inTransaction && client) await client.query("ROLLBACK").catch(() => {});
+    next(error);
+  } finally {
+    if (client) client.release();
+  }
+});
+
 export default router;
+

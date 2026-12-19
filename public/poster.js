@@ -123,6 +123,8 @@
     if (noteHeader) noteHeader.hidden = !hasNotes;
     const remainingHeader = document.getElementById("remaining-th");
     if (remainingHeader) remainingHeader.hidden = !recalculated;
+    const subtotalHeader = document.getElementById("subtotal-paid-th");
+    if (subtotalHeader) subtotalHeader.hidden = !recalculated;
 
     // Mantém a numeração da listagem completa, mesmo com um filtro aplicado.
     const positionById = new Map(participants.map((p, index) => [p.id, index + 1]));
@@ -142,20 +144,64 @@
       const amount = hideOriginalAmount
         ? "—"
         : App.money(p.reference_cents ?? p.due_cents ?? cents);
+      const remainingPaid = Boolean(p.remaining_paid);
+      const extraPaidValue = Math.max(0, Number(p.extra_paid_cents) || 0);
       const remainingValue = p.remaining_cents ?? (withdrawn ? 0 : p.due_cents ?? 0);
-      const remaining = withdrawn ? "—" : App.money(remainingValue);
-      const remainingClass = remainingValue === 0 && !withdrawn ? " is-settled" : "";
+      const shownRemainingValue = remainingPaid
+        ? Math.max(Math.max(0, Number(remainingValue) || 0), extraPaidValue)
+        : remainingValue;
+      const remaining = withdrawn ? "—" : App.money(shownRemainingValue);
+      const remainingClass = !withdrawn && (remainingPaid || shownRemainingValue === 0) ? " is-settled" : "";
+      const totalPaidRaw = p.total_paid_cents;
+      const subtotalPaidValue = totalPaidRaw !== undefined && totalPaidRaw !== null && Number.isFinite(Number(totalPaidRaw))
+        ? Math.max(0, Number(totalPaidRaw))
+        : Math.max(0, Number(p.paid_amount_cents) || 0) + Math.max(0, Number(p.extra_paid_cents) || 0);
+      const subtotalPaid = withdrawn && subtotalPaidValue <= 0 ? "—" : App.money(subtotalPaidValue);
+      const subtotalClass = subtotalPaidValue > 0 ? " is-paid" : "";
+      const remainingSettled = Boolean(
+        !withdrawn && (remainingPaid || Math.max(0, Number(remainingValue) || 0) === 0)
+      );
+      const canToggleRemaining = Boolean(
+        recalculated && !withdrawn &&
+        (p.can_unmark_remaining || p.can_mark_remaining)
+      );
+      const remainingInteractive = canToggleRemaining && Boolean(table.allow_public_edit);
+      const remainingLabel = remainingSettled ? "Pago" : "Não pago";
+      // A coluna "Falta pagar" sempre mostra a tag financeira (Pago/Não pago),
+      // mesmo quando a página pública está em modo somente leitura. O botão só
+      // alterna o pagamento quando a edição pública está liberada.
+      const remainingButton = !recalculated || withdrawn
+        ? ""
+        : canToggleRemaining
+          ? `<button type="button" class="remaining-toggle ${remainingSettled ? "paid" : "pending"}"
+               aria-pressed="${remainingSettled}"
+               aria-label="${remainingSettled ? "Desmarcar pagamento do restante" : "Marcar pagamento do restante"}"
+               title="${remainingSettled ? "Desmarcar pagamento do restante" : `Marcar ${remaining} como pago do restante`}"
+               ${remainingInteractive ? "" : "disabled"}>
+               ${remainingLabel}
+             </button>`
+          : `<span class="remaining-toggle remaining-tag ${remainingSettled ? "paid" : "pending"}">${remainingLabel}</span>`;
       tr.innerHTML = `
         <td data-label="#">${positionById.get(p.id) ?? ""}</td>
         <td class="participant-name" data-label="Participante"></td>
-        <td class="participant-amount" data-label="${App.escape(table.installment_label || "Parcela")}">${amount}</td>
-        <td class="participant-remaining${remainingClass}" data-label="Falta pagar" ${recalculated ? "" : "hidden"}>${remaining}</td>
-        <td data-label="Status">
-          <div class="participant-status">
+        <td class="participant-amount" data-label="${App.escape(table.installment_label || "Parcela")}">
+          <div class="amount-cell">
+            <span class="amount-value">${amount}</span>
             <button type="button" class="status-toggle ${p.paid ? "paid" : "pending"}"
               aria-pressed="${p.paid}" ${table.allow_public_edit ? "" : "disabled"}>
               ${p.paid ? "Pago" : "Não pago"}
             </button>
+          </div>
+        </td>
+        <td class="participant-remaining${remainingClass}" data-label="Falta pagar" ${recalculated ? "" : "hidden"}>
+          <div class="remaining-cell">
+            <span class="remaining-amount">${remaining}</span>
+            ${remainingButton}
+          </div>
+        </td>
+        <td class="participant-subtotal${subtotalClass}" data-label="Subtotal pago" ${recalculated ? "" : "hidden"}>${subtotalPaid}</td>
+        <td data-label="Status">
+          <div class="participant-status">
             <span class="participation-badge ${withdrawn ? "withdrawn" : "active"}">
               ${withdrawn ? "Desistente" : "Participando"}
             </span>
@@ -165,6 +211,10 @@
       tr.querySelector(".participant-name").textContent = p.name;
       tr.querySelector(".participant-note").textContent = p.note || "";
       tr.querySelector(".status-toggle").addEventListener("click", () => toggle(p.id));
+      const remainingToggle = tr.querySelector("button.remaining-toggle");
+      if (remainingToggle) {
+        remainingToggle.addEventListener("click", () => toggleRemaining(p.id, !remainingPaid));
+      }
       tbody.appendChild(tr);
     });
 
@@ -362,6 +412,19 @@
       const { table: updated } = await App.api(`/api/public/${slug}/toggle`, {
         method: "POST",
         body: { participantId }
+      });
+      table = updated;
+      render();
+    } catch (error) {
+      App.toast(error.message);
+    }
+  }
+
+  async function toggleRemaining(participantId, paid) {
+    try {
+      const { table: updated } = await App.api(`/api/public/${slug}/remaining`, {
+        method: "POST",
+        body: { participantId, paid }
       });
       table = updated;
       render();

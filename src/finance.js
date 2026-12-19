@@ -123,7 +123,11 @@ export function calculateRecalculation(participants = [], options = {}) {
   let remainingTotalCents = 0;
   const distribution = activeParticipants.map((participant, index) => {
     const quotaCents = quotas[index] || 0;
-    const paidCents = participantPaidCents(participant, installmentCents);
+    const originalPaidCents = participantPaidCents(participant, installmentCents);
+    // O pagamento complementar do restante (de recálculos anteriores) também
+    // é dinheiro recebido e abate a cota, sem alterar o pago original.
+    const extraPaidCents = toNonNegativeCents(participant?.extra_paid_cents);
+    const paidCents = originalPaidCents + extraPaidCents;
     const appliedPaidCents = Math.min(paidCents, quotaCents);
     const dueCents = Math.max(0, quotaCents - paidCents);
     paidTotalCents += paidCents;
@@ -135,6 +139,8 @@ export function calculateRecalculation(participants = [], options = {}) {
       participation_status: PARTICIPATION_ACTIVE,
       paid: Boolean(participant?.paid),
       quota_cents: quotaCents,
+      original_paid_cents: originalPaidCents,
+      extra_paid_cents: extraPaidCents,
       paid_cents: paidCents,
       applied_paid_cents: appliedPaidCents,
       due_cents: dueCents
@@ -276,7 +282,9 @@ function summarizeWithRecalculation(participants = [], options = {}) {
   let activePaid = 0;
 
   for (const participant of list) {
-    if (participant?.paid) paidAll += 1;
+    const extraPaidCents = toNonNegativeCents(participant?.extra_paid_cents);
+    const hasPayment = Boolean(participant?.paid) || extraPaidCents > 0;
+    if (hasPayment) paidAll += 1;
     if (isActiveParticipant(participant)) {
       active += 1;
       const entry = entryById.get(participant?.id);
@@ -284,7 +292,7 @@ function summarizeWithRecalculation(participants = [], options = {}) {
       else activePaid += 1;
     } else {
       withdrawn += 1;
-      if (participant?.paid) withdrawnPaid += 1;
+      if (hasPayment) withdrawnPaid += 1;
     }
   }
 
@@ -295,6 +303,9 @@ function summarizeWithRecalculation(participants = [], options = {}) {
     id: entry.id,
     amount_cents: entry.due_cents,
     quota_cents: entry.quota_cents,
+    original_paid_cents: entry.original_paid_cents,
+    extra_paid_cents: entry.extra_paid_cents,
+    applied_paid_cents: entry.applied_paid_cents,
     paid_cents: entry.paid_cents,
     due_cents: entry.due_cents
   }));
@@ -390,6 +401,9 @@ export function withParticipantAmounts(participants = [], summary, options = {})
     const paidAmountCents = participant?.paid
       ? participantPaidCents(participant, summary?.installment_cents)
       : 0;
+    const extraPaidCents = toNonNegativeCents(participant?.extra_paid_cents);
+    const totalPaidCents = paidAmountCents + extraPaidCents;
+    const active = isActiveParticipant(participant);
     let referenceCents = dueCents;
     if (referenceSummary) {
       referenceCents = participantDueCents(participant, referenceSummary);
@@ -400,17 +414,38 @@ export function withParticipantAmounts(participants = [], summary, options = {})
     let remainingCents;
     if (summary?.is_recalculated) {
       // Desistente não recebe nova cobrança; ativo deve a diferença da cota.
-      remainingCents = isActiveParticipant(participant) ? dueCents : 0;
+      remainingCents = active ? dueCents : 0;
     } else {
-      remainingCents = participant?.paid || !isActiveParticipant(participant) ? 0 : dueCents;
+      remainingCents = participant?.paid || !active ? 0 : dueCents;
     }
+    const entry = summary?.is_recalculated
+      ? (summary.distribution || []).find((item) => item.id === participant?.id)
+      : null;
+    const recalculatedActive = Boolean(summary?.is_recalculated && active);
+    const quotaCents = recalculatedActive
+      ? Math.max(0, Number(entry?.quota_cents) || 0)
+      : 0;
+    const remainingPaid = Boolean(
+      recalculatedActive && remainingCents === 0 && extraPaidCents > 0
+    );
+    const canMarkRemaining = Boolean(recalculatedActive && remainingCents > 0);
+    const canUnmarkRemaining = Boolean(
+      remainingPaid && paidAmountCents < quotaCents
+    );
     return {
       ...participant,
       participation_status: normalizeParticipationStatus(participant?.participation_status),
       due_cents: dueCents,
       paid_amount_cents: paidAmountCents,
+      extra_paid_cents: extraPaidCents,
+      total_paid_cents: totalPaidCents,
+      quota_cents: quotaCents,
+      is_recalculated: Boolean(summary?.is_recalculated),
       reference_cents: referenceCents,
-      remaining_cents: remainingCents
+      remaining_cents: remainingCents,
+      remaining_paid: remainingPaid,
+      can_mark_remaining: canMarkRemaining,
+      can_unmark_remaining: canUnmarkRemaining
     };
   });
 }

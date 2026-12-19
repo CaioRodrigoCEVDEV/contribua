@@ -400,7 +400,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .editor-grid {
   width: 100%; max-width: 1440px; margin: 0 auto;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
   gap: 18px; align-items: start;
 }
 .editor-fields, .editor-participants {
@@ -424,12 +424,18 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   display: grid; align-items: center; gap: 8px;
   grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1.1fr) 64px 104px 34px;
 }
+.participants.has-recalc .participants-head,
+.participants.has-recalc .participant-row {
+  grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1.1fr) 60px 92px 78px 96px 30px;
+}
 .participants-head {
   padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line);
   font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--muted);
 }
 .participants-head span:nth-child(4),
-.participants-head span:nth-child(5) { text-align: center; }
+.participants-head span:nth-child(5),
+.participants-head span:nth-child(6),
+.participants-head span:nth-child(7) { text-align: center; }
 .participants-list { max-height: min(46vh, 420px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .participant-row { padding: 6px 10px; border-top: 1px solid var(--line); }
 .participant-row:first-child { border-top: 0; }
@@ -462,6 +468,33 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   padding: 6px 9px; background: var(--surface-2); color: var(--muted);
   font: 700 12px/1 inherit; white-space: nowrap; cursor: pointer;
   transition: background-color .15s, color .15s, border-color .15s, filter .15s;
+}
+.remaining-cell {
+  min-width: 0; max-width: 100%; display: inline-flex; flex-direction: column;
+  justify-content: center; align-items: center; gap: 4px; text-align: center;
+}
+.remaining-static { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.remaining-amount { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.remaining-cell.is-paid .remaining-amount { color: var(--pill-ok-text); }
+.subtotal-cell {
+  min-width: 0; max-width: 100%; display: inline-flex; justify-content: center; align-items: center;
+  font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow-wrap: anywhere;
+}
+.subtotal-cell.is-paid { color: var(--pill-ok-text); }
+.remaining-toggle {
+  min-width: 0; max-width: 100%; border: 1px solid transparent; border-radius: 999px;
+  padding: 6px 6px; font-family: inherit; font-size: 11px; font-weight: 700; line-height: 1.1;
+  text-align: center; white-space: normal;
+  cursor: pointer; transition: background-color .15s, color .15s, border-color .15s, filter .15s;
+}
+.participants.has-recalc .remaining-toggle { white-space: nowrap; }
+.remaining-toggle.pending { background: var(--danger-bg); color: var(--red); }
+.remaining-toggle.paid { background: var(--pill-ok-bg); color: var(--pill-ok-text); }
+.remaining-toggle:focus-visible { outline: 3px solid var(--green-dark); outline-offset: 2px; }
+.remaining-toggle:disabled { opacity: .6; cursor: progress; }
+@media (hover: hover) and (pointer: fine) {
+  .remaining-toggle:hover { filter: brightness(1.04); }
+  .remaining-toggle:not(:disabled):hover { border-color: var(--muted); }
 }
 .participation-toggle.active { background: var(--pill-ok-bg); color: var(--pill-ok-text); border-color: transparent; }
 .participation-toggle.withdrawn { background: var(--danger-bg); color: var(--red); border-color: transparent; }
@@ -764,6 +797,14 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   .participant-row input[data-role="name"] { grid-area: name; }
   .participant-row input[data-role="note"] { grid-area: note; font-size: 13px; }
   .paid-toggle { grid-area: paid; }
+  .participants.has-recalc .participant-row {
+    grid-template-columns: 24px minmax(0, 1fr) 58px 30px;
+    grid-template-areas: "idx name paid del" "idx note note note" "idx remaining remaining remaining" "idx subtotal subtotal subtotal" "idx participation participation participation";
+  }
+  .participant-row .remaining-static,
+  .participant-row .remaining-toggle { grid-area: remaining; justify-self: start; margin-top: 5px; }
+  .participant-row .remaining-cell { grid-area: remaining; justify-self: start; align-items: flex-start; margin-top: 5px; text-align: left; }
+  .participant-row .subtotal-cell { grid-area: subtotal; justify-self: start; margin-top: 5px; }
   .participation-toggle { grid-area: participation; justify-self: start; margin-top: 5px; }
   .participant-row .del { grid-area: del; }
   .finance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }

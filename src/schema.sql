@@ -368,3 +368,28 @@ CREATE INDEX IF NOT EXISTS table_recalculations_table_created_idx
   ON table_recalculations (table_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS table_recalculations_user_idx
   ON table_recalculations (user_id);
+
+
+-- Pagamentos complementares do saldo ("restante") após um recálculo.
+-- São registros separados dos pagamentos originais em `participants`, para
+-- preservar o histórico do que já foi pago e permitir marcar/desmarcar apenas
+-- o restante recalculado. Desmarcar faz rollback lógico via `reverted_at`.
+CREATE TABLE IF NOT EXISTS participant_remainder_payments (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  participant_id   uuid NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+  table_id         uuid NOT NULL REFERENCES payment_tables(id) ON DELETE CASCADE,
+  recalculation_id uuid NOT NULL REFERENCES table_recalculations(id) ON DELETE CASCADE,
+  amount_cents     integer NOT NULL DEFAULT 0 CHECK (amount_cents >= 0),
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  reverted_at      timestamptz,
+  UNIQUE (participant_id, recalculation_id)
+);
+
+CREATE INDEX IF NOT EXISTS participant_remainder_payments_active_idx
+  ON participant_remainder_payments (participant_id, table_id)
+  WHERE reverted_at IS NULL;
+CREATE INDEX IF NOT EXISTS participant_remainder_payments_recalc_idx
+  ON participant_remainder_payments (recalculation_id);
+CREATE INDEX IF NOT EXISTS participant_remainder_payments_table_idx
+  ON participant_remainder_payments (table_id);

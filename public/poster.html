@@ -101,6 +101,7 @@
               <th class="name">Participante</th>
               <th class="amount"><span id="installment-label-th">1ª PARCELA</span><br><small id="installment-due-th"></small></th>
               <th class="amount recalc-remaining-col" id="remaining-th" hidden>Falta pagar<br><small>Saldo após recálculo</small></th>
+              <th class="amount recalc-subtotal-col" id="subtotal-paid-th" hidden>Subtotal pago<br><small>Pago original + restante</small></th>
               <th>Status</th>
               <th class="note" id="note-th">Observação</th>
             </tr>
@@ -112,7 +113,7 @@
       <div class="payment-legend" aria-label="Legenda dos status">
         <span><b class="participation-badge active">Participando</b> continua no evento e entra na divisão do saldo.</span>
         <span><b class="participation-badge withdrawn">Desistente</b> permanece no histórico, mas não gera nova cobrança.</span>
-        <span><b class="status-legend paid">Pago</b> / <b class="status-legend pending">Pendente</b> é o status financeiro individual.</span>
+        <span><b class="status-legend paid">Pago</b> / <b class="status-legend pending">Não pago</b> é o status financeiro exibido junto ao valor.</span>
       </div>
 
       <aside class="sidebar">

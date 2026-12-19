@@ -2,6 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { pool, query } from "../db.js";
 import { loadBuffet, buffetSummary } from "../buffet.js";
+import { setRemainderPayment } from "../remainder.js";
 import {
   PARTICIPATION_WITHDRAWN,
   participantDueCents,
@@ -55,8 +56,15 @@ function publicShape(table, participants, images = [], buffet = [], latestRecalc
       participation_status: p.participation_status,
       due_cents: p.due_cents,
       paid_amount_cents: p.paid_amount_cents,
+      extra_paid_cents: p.extra_paid_cents,
+      total_paid_cents: p.total_paid_cents,
+      quota_cents: p.quota_cents,
+      is_recalculated: p.is_recalculated,
       reference_cents: p.reference_cents,
       remaining_cents: p.remaining_cents,
+      remaining_paid: p.remaining_paid,
+      can_mark_remaining: p.can_mark_remaining,
+      can_unmark_remaining: p.can_unmark_remaining,
       note: p.note
     })),
     buffet,
@@ -66,7 +74,13 @@ function publicShape(table, participants, images = [], buffet = [], latestRecalc
 
 async function loadParticipants(tableId, runner = query) {
   const { rows } = await runner(
-    `SELECT id, name, paid, paid_cents, participation_status, note, position
+    `SELECT id, name, paid, paid_cents, participation_status, note, position,
+            COALESCE((
+              SELECT SUM(remainder.amount_cents)
+                FROM participant_remainder_payments remainder
+               WHERE remainder.participant_id = participants.id
+                 AND remainder.reverted_at IS NULL
+            ), 0)::int AS extra_paid_cents
        FROM participants
       WHERE table_id = $1
       ORDER BY CASE WHEN participation_status = 'withdrawn' THEN 0 ELSE 1 END,
@@ -204,6 +218,85 @@ router.post("/:slug/toggle", async (req, res, next) => {
     res.json({ table: await publicTable(table) });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});
+    next(error);
+  } finally {
+    if (client) client.release();
+  }
+});
+
+router.post("/:slug/remaining", async (req, res, next) => {
+  let client;
+  let inTransaction = false;
+  try {
+    const initialTable = await loadBySlug(req.params.slug);
+    if (!initialTable) return res.status(404).json({ error: "Tabela não encontrada." });
+
+    const participantId = String(req.body?.participantId || "");
+    if (!UUID_RE.test(participantId)) {
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+    if (typeof req.body?.paid !== "boolean") {
+      return res.status(400).json({ error: "Informe se o restante foi pago." });
+    }
+
+    client = await pool.connect();
+    await client.query("BEGIN");
+    inTransaction = true;
+
+    const { rows: tableRows } = await client.query(
+      "SELECT * FROM payment_tables WHERE id = $1 FOR UPDATE",
+      [initialTable.id]
+    );
+    const table = tableRows[0];
+    if (!table) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Tabela não encontrada." });
+    }
+    if (!table.allow_public_edit) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(403).json({ error: "Esta tabela não permite edição pelo link." });
+    }
+
+    const { rows: participantRows } = await client.query(
+      `SELECT id, name, paid, paid_cents, participation_status, note, position
+         FROM participants
+        WHERE id = $1 AND table_id = $2
+        FOR UPDATE`,
+      [participantId, table.id]
+    );
+    const participant = participantRows[0];
+    if (!participant) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+
+    const runner = client.query.bind(client);
+    const participants = await loadParticipants(table.id, runner);
+    const latest = await loadLatestRecalculation(table.id, runner);
+    const summary = summarizeTable(table, participants, { recalculation: latest });
+    const result = await setRemainderPayment(client, {
+      table,
+      participant,
+      summary,
+      paid: req.body.paid
+    });
+    if (result.error) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    await client.query("COMMIT");
+    inTransaction = false;
+    client.release();
+    client = null;
+
+    res.json({ table: await publicTable(table) });
+  } catch (error) {
+    if (inTransaction && client) await client.query("ROLLBACK").catch(() => {});
     next(error);
   } finally {
     if (client) client.release();

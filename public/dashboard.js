@@ -9,6 +9,9 @@
   const blockManage = document.getElementById("block-manage");
   const blockLocation = document.getElementById("block-location");
   const participantsList = document.getElementById("participants-list");
+  const participantsBox = participantsList.closest(".participants");
+  const remainingHead = document.getElementById("remaining-head");
+  const subtotalHead = document.getElementById("subtotal-head");
   const participantsMeta = document.getElementById("participants-meta");
   const financeTotal = document.getElementById("finance-total");
   const financeActive = document.getElementById("finance-active");
@@ -1671,8 +1674,17 @@
     }
   }
 
+  function applyParticipantsRecalcLayout() {
+    const recalculated = Boolean(current && current.summary && current.summary.is_recalculated);
+    if (participantsBox) participantsBox.classList.toggle("has-recalc", recalculated);
+    if (remainingHead) remainingHead.hidden = !recalculated;
+    if (subtotalHead) subtotalHead.hidden = !recalculated;
+  }
+
   function renderParticipants(participants) {
+    const scrollTop = participantsList.scrollTop;
     participantsList.innerHTML = "";
+    applyParticipantsRecalcLayout();
     if (!participants.length) {
       const empty = document.createElement("p");
       empty.className = "participants-empty";
@@ -1681,6 +1693,7 @@
     } else {
       participants.forEach((p, index) => participantsList.appendChild(participantRow(p, index)));
     }
+    participantsList.scrollTop = scrollTop;
     updateParticipantsMeta();
   }
 
@@ -2001,6 +2014,7 @@
         current.summary = table.summary;
         if (table.participants) current.participants = table.participants;
         if (Array.isArray(response.recalculations)) current.recalculations = response.recalculations;
+        renderParticipants(current.participants || []);
         renderFinanceSummary(table.summary);
         renderRecalcStatus();
         overlay.remove();
@@ -2103,6 +2117,7 @@
           recalculation,
           ...(Array.isArray(current.recalculations) ? current.recalculations.filter((item) => item.id !== recalculation.id) : [])
         ];
+        renderParticipants(current.participants || []);
         renderFinanceSummary(table.summary);
         renderRecalcStatus();
         renderResult(recalculation, true);
@@ -2147,6 +2162,41 @@
     button.title = withdrawn ? "Reativar participante" : "Marcar como desistente";
   }
 
+  function remainingCellHtml(p, withdrawn) {
+    const recalculated = Boolean(current && current.summary && current.summary.is_recalculated);
+    if (!recalculated) return `<span class="remaining-cell" hidden>—</span>`;
+    if (withdrawn) return `<span class="remaining-cell remaining-static">—</span>`;
+    const paid = Boolean(p.remaining_paid);
+    const remainingCents = Math.max(0, Number(p.remaining_cents) || 0);
+    const extraPaidCents = Math.max(0, Number(p.extra_paid_cents) || 0);
+    const shownCents = paid ? Math.max(remainingCents, extraPaidCents) : remainingCents;
+    if (p.can_unmark_remaining || p.can_mark_remaining) {
+      const title = paid
+        ? "Desmarcar pagamento do restante"
+        : `Marcar ${App.money(remainingCents)} do restante como pago`;
+      return `<span class="remaining-cell${paid ? " is-paid" : ""}">
+        <span class="remaining-amount">${App.money(shownCents)}</span>
+        <button class="remaining-toggle ${paid ? "paid" : "pending"}" type="button"
+          data-role="remaining" aria-pressed="${paid}" title="${App.escape(title)}">
+          ${paid ? "Restante pago" : "Marcar pago"}
+        </button>
+      </span>`;
+    }
+    const label = remainingCents > 0 ? App.money(remainingCents) : "Quitado";
+    return `<span class="remaining-cell remaining-static">${label}</span>`;
+  }
+
+  function subtotalCellHtml(p, withdrawn) {
+    const recalculated = Boolean(current && current.summary && current.summary.is_recalculated);
+    if (!recalculated) return `<span class="subtotal-cell" hidden>—</span>`;
+    const totalPaidRaw = p.total_paid_cents;
+    const subtotalPaidValue = totalPaidRaw !== undefined && totalPaidRaw !== null && Number.isFinite(Number(totalPaidRaw))
+      ? Math.max(0, Number(totalPaidRaw))
+      : Math.max(0, Number(p.paid_amount_cents) || 0) + Math.max(0, Number(p.extra_paid_cents) || 0);
+    const label = withdrawn && subtotalPaidValue <= 0 ? "—" : App.money(subtotalPaidValue);
+    return `<span class="subtotal-cell${subtotalPaidValue > 0 ? " is-paid" : ""}">${label}</span>`;
+  }
+
   function participantRow(p, index) {
     const row = document.createElement("div");
     row.className = "participant-row";
@@ -2164,6 +2214,8 @@
         <input type="checkbox" data-role="paid" ${p.paid ? "checked" : ""}>
         <span>Pago</span>
       </label>
+      ${remainingCellHtml(p, withdrawn)}
+      ${subtotalCellHtml(p, withdrawn)}
       <button class="participation-toggle ${withdrawn ? "withdrawn" : "active"}" type="button"
         data-role="participation" aria-pressed="${withdrawn}"
         title="${withdrawn ? "Reativar participante" : "Marcar como desistente"}">
@@ -2182,12 +2234,19 @@
     const pid = row.dataset.id;
     try {
       if (event.target.dataset.role === "paid") {
-        const { summary } = await App.api(`/api/tables/${current.id}/participants/${pid}`, {
+        const { summary, table } = await App.api(`/api/tables/${current.id}/participants/${pid}`, {
           method: "PUT",
           body: { paid: event.target.checked }
         });
-        renderFinanceSummary(summary);
-        updateParticipantsMeta();
+        if (table) {
+          current.summary = table.summary || summary;
+          if (Array.isArray(table.participants)) current.participants = table.participants;
+          renderParticipants(current.participants || []);
+          renderFinanceSummary(current.summary);
+        } else {
+          renderFinanceSummary(summary);
+          updateParticipantsMeta();
+        }
         App.toast("Status atualizado");
       }
     } catch (error) { App.toast(error.message); }
@@ -2207,14 +2266,22 @@
       const name = event.target.value.trim();
       if (!name) { App.toast("O nome não pode ficar vazio."); return; }
       try {
-        await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "PUT", body: { name } });
+        const { table } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "PUT", body: { name } });
+        if (table) {
+          if (table.summary) current.summary = table.summary;
+          if (Array.isArray(table.participants)) current.participants = table.participants;
+        }
       } catch (error) { App.toast(error.message); }
       return;
     }
     const note = event.target.value.trim().slice(0, 120);
     if (note === row.dataset.note) return;
     try {
-      await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "PUT", body: { note } });
+      const { table } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "PUT", body: { note } });
+      if (table) {
+        if (table.summary) current.summary = table.summary;
+        if (Array.isArray(table.participants)) current.participants = table.participants;
+      }
       row.dataset.note = note;
       row.classList.toggle("has-note", Boolean(note));
       App.toast("Observação salva");
@@ -2227,6 +2294,33 @@
   participantsList.addEventListener("click", async (event) => {
     const row = event.target.closest(".participant-row");
     if (!row) return;
+
+    const remainingButton = event.target.closest('[data-role="remaining"]');
+    if (remainingButton) {
+      if (remainingButton.disabled) return;
+      const paid = remainingButton.getAttribute("aria-pressed") !== "true";
+      remainingButton.disabled = true;
+      try {
+        const { summary, table } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}/remaining`, {
+          method: "POST",
+          body: { paid }
+        });
+        if (table) {
+          current.summary = table.summary || summary;
+          if (Array.isArray(table.participants)) current.participants = table.participants;
+          renderParticipants(current.participants || []);
+          renderFinanceSummary(current.summary);
+        } else {
+          renderFinanceSummary(summary);
+          updateParticipantsMeta();
+        }
+        App.toast(paid ? "Restante marcado como pago." : "Pagamento do restante desmarcado.");
+      } catch (error) {
+        remainingButton.disabled = false;
+        App.toast(error.message);
+      }
+      return;
+    }
 
     if (event.target.dataset.role === "participation") {
       const button = event.target;
@@ -2243,14 +2337,20 @@
 
       button.disabled = true;
       try {
-        const { participant, summary } = await App.api(
+        const { participant, summary, table } = await App.api(
           `/api/tables/${current.id}/participants/${row.dataset.id}`,
           { method: "PUT", body: { participation_status: withdrawn ? "active" : "withdrawn" } }
         );
-        applyParticipationStatus(row, participant.participation_status);
+        if (table) {
+          current.summary = table.summary || summary;
+          if (Array.isArray(table.participants)) current.participants = table.participants;
+          renderParticipants(current.participants || []);
+        } else {
+          applyParticipationStatus(row, participant.participation_status);
+          updateParticipantsMeta();
+        }
         sortParticipantRows();
-        renderFinanceSummary(summary);
-        updateParticipantsMeta();
+        renderFinanceSummary(current.summary || summary);
         App.toast(withdrawn ? "Participante reativado." : "Participante marcado como desistente.");
       } catch (error) {
         App.toast(error.message);
@@ -2268,17 +2368,23 @@
     });
     if (!ok) return;
     try {
-      const { summary } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });
-      row.remove();
-      renumber();
-      if (!participantsList.querySelector(".participant-row")) {
-        const empty = document.createElement("p");
-        empty.className = "participants-empty";
-        empty.textContent = "Nenhum participante ainda. Adicione o primeiro abaixo.";
-        participantsList.appendChild(empty);
+      const { summary, table } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });
+      if (table) {
+        current.summary = table.summary || summary;
+        if (Array.isArray(table.participants)) current.participants = table.participants;
+        renderParticipants(current.participants || []);
+      } else {
+        row.remove();
+        renumber();
+        if (!participantsList.querySelector(".participant-row")) {
+          const empty = document.createElement("p");
+          empty.className = "participants-empty";
+          empty.textContent = "Nenhum participante ainda. Adicione o primeiro abaixo.";
+          participantsList.appendChild(empty);
+        }
+        updateParticipantsMeta();
       }
-      renderFinanceSummary(summary);
-      updateParticipantsMeta();
+      renderFinanceSummary(current.summary || summary);
     } catch (error) { App.toast(error.message); }
   });
 
@@ -2317,12 +2423,18 @@
     const name = input.value.trim();
     if (!name) return;
     try {
-      const { participant, summary } = await App.api(`/api/tables/${current.id}/participants`, { method: "POST", body: { name } });
-      const empty = participantsList.querySelector(".participants-empty");
-      if (empty) empty.remove();
-      participantsList.appendChild(participantRow(participant, participantsList.children.length));
-      renderFinanceSummary(summary);
-      updateParticipantsMeta();
+      const { participant, summary, table } = await App.api(`/api/tables/${current.id}/participants`, { method: "POST", body: { name } });
+      if (table) {
+        current.summary = table.summary || summary;
+        if (Array.isArray(table.participants)) current.participants = table.participants;
+        renderParticipants(current.participants || []);
+      } else {
+        const empty = participantsList.querySelector(".participants-empty");
+        if (empty) empty.remove();
+        participantsList.appendChild(participantRow(participant, participantsList.children.length));
+        updateParticipantsMeta();
+      }
+      renderFinanceSummary(current.summary || summary);
       input.value = "";
       input.focus();
     } catch (error) { App.toast(error.message); }

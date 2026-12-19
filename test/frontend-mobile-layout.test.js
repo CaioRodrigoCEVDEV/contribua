@@ -147,3 +147,91 @@ test("o modal de recálculo usa o padrão e cabe nas larguras de celular", async
   // O modal de recálculo herda o limite móvel de 88dvh sem largura fixa.
   assert.doesNotMatch(ruleBody(css, ".modal.modal-recalc"), /(?:^|[;\s])width:\s*\d+px/);
 });
+
+test("o toggle de restante pago cabe no painel e no pôster em telas pequenas", async () => {
+  const platform = await readFile(join(root, "public", "platform.css"), "utf8");
+  // No desktop a grade ganha uma coluna extra sem tirar espaço das demais.
+  assert.match(
+    platform,
+    /\.participants\.has-recalc \.participants-head,\s*\.participants\.has-recalc \.participant-row\s*\{[^}]*grid-template-columns:\s*28px minmax\(0, 1\.2fr\) minmax\(0, 1\.1fr\) 60px 92px 78px 96px 30px/
+  );
+  const remainingToggle = ruleBody(platform, ".remaining-toggle");
+  assert.match(remainingToggle, /min-width:\s*0/);
+  assert.match(remainingToggle, /max-width:\s*100%/);
+  assert.match(remainingToggle, /white-space:\s*normal/);
+  assert.match(ruleBody(platform, ".remaining-cell"), /min-width:\s*0/);
+  assert.match(ruleBody(platform, ".remaining-cell"), /flex-direction:\s*column/);
+  assert.match(ruleBody(platform, ".remaining-cell"), /gap:\s*4px/);
+  assert.match(ruleBody(platform, ".remaining-amount"), /white-space:\s*nowrap/);
+  assert.match(platform, /\.remaining-cell\.is-paid \.remaining-amount\s*\{[^}]*color:\s*var\(--pill-ok-text\)/);
+  assert.match(platform, /\.remaining-toggle\.pending\s*\{[^}]*background:\s*var\(--danger-bg\)/);
+  assert.match(platform, /\.remaining-toggle\.paid\s*\{[^}]*background:\s*var\(--pill-ok-bg\)/);
+  assert.match(ruleBody(platform, ".subtotal-cell"), /min-width:\s*0/);
+  assert.match(ruleBody(platform, ".subtotal-cell"), /max-width:\s*100%/);
+  assert.match(platform, /\.subtotal-cell\.is-paid\s*\{[^}]*color:\s*var\(--pill-ok-text\)/);
+  assert.match(platform, /\.participants\.has-recalc \.remaining-toggle\s*\{[^}]*white-space:\s*nowrap/);
+
+  const mobile = platform.slice(platform.indexOf("@media (max-width: 560px)"));
+  assert.match(
+    mobile,
+    /\.participants\.has-recalc \.participant-row\s*\{[\s\S]*?grid-template-columns:\s*24px minmax\(0, 1fr\) 58px 30px[\s\S]*?grid-template-areas:\s*"idx name paid del" "idx note note note" "idx remaining remaining remaining" "idx subtotal subtotal subtotal" "idx participation participation participation"/
+  );
+  assert.match(
+    mobile,
+    /\.participant-row \.remaining-toggle\s*\{[^}]*grid-area:\s*remaining/
+  );
+  assert.match(
+    mobile,
+    /\.participant-row \.remaining-static,\s*\.participant-row \.remaining-toggle\s*\{[^}]*justify-self:\s*start/
+  );
+  assert.match(
+    mobile,
+    /\.participant-row \.subtotal-cell\s*\{[^}]*grid-area:\s*subtotal[^}]*justify-self:\s*start/
+  );
+
+  const poster = await readFile(join(root, "public", "poster.css"), "utf8");
+  const posterCell = ruleBody(poster, ".remaining-cell");
+  assert.match(posterCell, /min-width:\s*0/);
+  assert.match(posterCell, /max-width:\s*100%/);
+  assert.match(ruleBody(poster, ".remaining-toggle"), /max-width:\s*100%/);
+  assert.match(ruleBody(poster, ".remaining-toggle"), /min-height:\s*30px/);
+  assert.match(ruleBody(poster, ".remaining-toggle"), /white-space:\s*normal/);
+  assert.match(poster, /\.remaining-toggle:disabled,\s*\.remaining-tag\s*\{[^}]*cursor:\s*default/);
+  assert.match(poster, /\.remaining-toggle\.pending::before\s*\{[^}]*border-radius:\s*50%/);
+  assert.match(poster, /\.remaining-toggle\.paid::before\s*\{[^}]*content:\s*"✓"/);
+  assert.match(ruleBody(poster, ".amount-cell"), /flex-direction:\s*column/);
+  assert.match(ruleBody(poster, ".amount-cell"), /align-items:\s*center/);
+  assert.match(ruleBody(poster, ".amount-value"), /white-space:\s*nowrap/);
+
+  const subtotalCell = ruleBody(poster, ".subtotal-cell");
+  assert.match(poster, /\.recalc-subtotal-col\s*\{[^}]*min-width:\s*140px/);
+  assert.match(
+    poster,
+    /td:nth-child\(5\)\s*\{[^}]*text-align:\s*center[^}]*white-space:\s*nowrap[^}]*font-weight:\s*800/
+  );
+  assert.match(poster, /td:nth-child\(5\)\.is-paid\s*\{[^}]*color:\s*#087b49/);
+
+  const mobilePoster = poster.slice(poster.indexOf("@media (max-width: 820px)"));
+  assert.match(
+    mobilePoster,
+    /tbody td:nth-child\(3\) \.amount-cell\s*\{[^}]*align-items:\s*flex-end/
+  );
+  assert.match(
+    mobilePoster,
+    /tbody td:nth-child\(4\)\s*\{[^}]*min-width:\s*0[^}]*white-space:\s*normal/
+  );
+  assert.match(
+    mobilePoster,
+    /tbody td:nth-child\(5\)\s*\{[^}]*min-width:\s*0[^}]*white-space:\s*normal/
+  );
+  assert.match(
+    mobilePoster,
+    /tbody td:nth-child\(7\)\s*\{[^}]*align-items:\s*flex-start/
+  );
+  assert.match(
+    mobilePoster,
+    /tbody td:nth-child\(4\) \.remaining-cell\s*\{[^}]*align-items:\s*flex-end[^}]*max-width:\s*100%/
+  );
+  // O cartão móvel permite quebrar o botão em vez de empurrar a largura da tela.
+  assert.match(mobilePoster, /tbody td\s*\{[^}]*flex-wrap:\s*wrap[^}]*min-width:\s*0/);
+});

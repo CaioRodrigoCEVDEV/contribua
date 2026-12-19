@@ -68,6 +68,7 @@ export async function startServer(app) {
     base: `http://127.0.0.1:${address.port}`,
     async close() {
       server.close();
+      server.closeAllConnections?.();
       await once(server, "close");
     }
   };

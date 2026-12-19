@@ -23,8 +23,34 @@
       : "active";
   }
 
+  function isRecalculated(participant) {
+    return Boolean(participant && participant.is_recalculated);
+  }
+
+  function hasExtraPayment(participant) {
+    const extra = Number(participant && participant.extra_paid_cents);
+    return Number.isFinite(extra) && extra > 0;
+  }
+
+  // "pagou algo": inclui o pagamento original e o complementar do restante.
+  function hasPayment(participant) {
+    if (!participant) return false;
+    if (Boolean(participant.paid)) return true;
+    return isRecalculated(participant) && hasExtraPayment(participant);
+  }
+
+  // Ativo quitado após o recálculo é quem não tem mais saldo restante.
+  function isActiveSettled(participant) {
+    if (!isRecalculated(participant)) return Boolean(participant && participant.paid);
+    if (participant.remaining_cents === undefined || participant.remaining_cents === null) {
+      return Boolean(participant.paid);
+    }
+    return Number(participant.remaining_cents) <= 0;
+  }
+
+  // Compatibilidade com o nome anterior: define quem conta como pago.
   function isPaid(participant) {
-    return Boolean(participant && participant.paid);
+    return isActiveSettled(participant);
   }
 
   const FILTERS = Object.freeze({
@@ -32,16 +58,16 @@
     [FILTER_ACTIVE]: (participant) => participationStatus(participant) === "active",
     [FILTER_WITHDRAWN]: (participant) => participationStatus(participant) === "withdrawn",
     [FILTER_ACTIVE_PAID]: (participant) => (
-      participationStatus(participant) === "active" && isPaid(participant)
+      participationStatus(participant) === "active" && isActiveSettled(participant)
     ),
     [FILTER_ACTIVE_PENDING]: (participant) => (
-      participationStatus(participant) === "active" && !isPaid(participant)
+      participationStatus(participant) === "active" && !isActiveSettled(participant)
     ),
     [FILTER_WITHDRAWN_PAID]: (participant) => (
-      participationStatus(participant) === "withdrawn" && isPaid(participant)
+      participationStatus(participant) === "withdrawn" && hasPayment(participant)
     ),
     // Pagamentos realizados, somando ativos e desistentes.
-    [FILTER_PAID_ALL]: (participant) => isPaid(participant)
+    [FILTER_PAID_ALL]: (participant) => hasPayment(participant)
   });
 
   function normalizeFilter(filter) {

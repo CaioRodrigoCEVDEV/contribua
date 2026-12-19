@@ -135,10 +135,11 @@
       if (hasNotes && p.note && p.note.trim()) classes.push("has-note");
       if (withdrawn) classes.push("is-withdrawn");
       if (classes.length) tr.className = classes.join(" ");
-      // A coluna original preserva o valor de referência (o que já foi pago
-      // ou o valor previsto antes do recálculo). O saldo recalculado fica em
-      // uma coluna separada, sem sobrescrever a referência de pagamento.
-      const amount = withdrawn && !p.paid
+      // A coluna original preserva o valor de referência de quem pagou.
+      // Após o recálculo, quem ainda não pagou vê apenas o saldo na nova
+      // coluna; sem recálculo, o valor previsto continua na coluna original.
+      const hideOriginalAmount = !p.paid && (recalculated || withdrawn);
+      const amount = hideOriginalAmount
         ? "—"
         : App.money(p.reference_cents ?? p.due_cents ?? cents);
       const remainingValue = p.remaining_cents ?? (withdrawn ? 0 : p.due_cents ?? 0);

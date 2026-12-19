@@ -431,6 +431,7 @@ test("tabela pública adiciona coluna de saldo sem sobrescrever o valor pago", a
   const js = await readFile(join(root, "public", "poster.js"), "utf8");
   assert.match(js, /const remainingHeader = document\.getElementById\("remaining-th"\)/);
   assert.match(js, /remainingHeader\.hidden = !recalculated/);
+  assert.match(js, /const hideOriginalAmount = !p\.paid && \(recalculated \|\| withdrawn\);/);
   assert.match(js, /p\.reference_cents \?\? p\.due_cents \?\? cents/);
   assert.match(js, /p\.remaining_cents \?\? \(withdrawn \? 0 : p\.due_cents \?\? 0\)/);
   assert.match(js, /class="participant-remaining/);

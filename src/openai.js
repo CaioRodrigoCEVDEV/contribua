@@ -18,7 +18,7 @@ const UPDATE_STYLES = [
     key: "animada",
     tone: "animada e entusiasmada",
     greeting: "Oi, gente! Tudo bem? ✨",
-    intro: (event) => `Hora de atualizar a vaquinha de ${event}! 🚀`,
+    intro: (event) => `Hora de atualizar a contribuição para ${event}! 🚀`,
     thanks: "Gratidão a cada pessoa que já contribuiu! 💚",
     pending: "Ainda falta a contribuição de algumas pessoas. Se for você, faz o PIX e me avisa, combinado?",
     closing: (event) => `Bora fechar essa conta e comemorar ${event} juntos! 🎊`
@@ -45,7 +45,7 @@ const UPDATE_STYLES = [
     key: "descontraida",
     tone: "descontraída, leve e com bom humor",
     greeting: "E aí, pessoal! 😄",
-    intro: (event) => `Chegou a atualização da nossa vaquinha para ${event}.`,
+    intro: (event) => `Chegou a atualização da nossa contribuição para ${event}.`,
     thanks: "Já quero mandar um salve para quem pagou! Vocês são demais! 🙌",
     pending: "Se o seu PIX ainda está no modo avião, essa é a hora de decolar. Depois me avisa, beleza?",
     closing: (event) => `Vamos deixar ${event} pronto e sem pendência! 🚀`
@@ -58,7 +58,7 @@ const COMPLETE_STYLES = [
     tone: "festiva e comemorativa",
     headline: "🎉 CONTRIBUIÇÃO 100% CONCLUÍDA! 🎉",
     greeting: "Fala, pessoal! Temos uma ótima notícia!",
-    intro: (event) => `A vaquinha de ${event} foi concluída e todas as contribuições já foram recebidas!`,
+    intro: (event) => `A contribuição para ${event} foi concluída e todos os pagamentos já foram recebidos!`,
     thanks: "Muito obrigado a cada pessoa que participou e ajudou a tornar isso possível! 🙏💚",
     closing: "Missão cumprida! 🏆"
   },
@@ -76,7 +76,7 @@ const COMPLETE_STYLES = [
     tone: "curta, direta e com tom de conquista",
     headline: "✅ Contribuição concluída: 100%",
     greeting: "Atualização final:",
-    intro: (event) => `A vaquinha de ${event} foi concluída. Todos os participantes já pagaram.`,
+    intro: (event) => `A contribuição para ${event} foi concluída. Todos os participantes já pagaram.`,
     thanks: "Obrigado a todos que contribuíram! 🙏",
     closing: "Não há pendências. Missão concluída! 🏆"
   }
@@ -356,7 +356,7 @@ function withLink(message, link, label) {
 function buildSystemPrompt(data, style, options = {}) {
   const complete = isContributionComplete(data);
   const lines = [
-    "Você escreve mensagens de atualização de vaquinha/contribuição para grupos de WhatsApp, em português do Brasil.",
+    "Você escreve mensagens de atualização sobre a contribuição de eventos para grupos de WhatsApp, em português do Brasil.",
     "",
     `Estilo desejado: ${style.tone}.`,
     complete
@@ -367,6 +367,7 @@ function buildSystemPrompt(data, style, options = {}) {
     "- A mensagem é feita de várias linhas curtas, NUNCA um parágrafo corrido.",
     "- Cada informação numérica fica em sua própria linha, no formato \"EMOJI Rótulo: VALOR\".",
     "- Separe os blocos com uma linha em branco.",
+    "- Chame o evento de \"contribuição\" ou pelo nome dele; nunca use a palavra \"vaquinha\" na mensagem.",
     "- Preserve EXATAMENTE todos os números, valores, emojis, nomes e o link no final.",
     "- Quando houver a seção \"Relação de participantes\", mantenha-a com TODOS os participantes, na mesma ordem, com o mesmo nome, valor e situação (Pago ou Pendente). Não reescreva, abrevie, reordene nem omita linhas.",
     "- Não invente valores, pagamentos ou informações que não estejam no rascunho.",

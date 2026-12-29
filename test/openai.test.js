@@ -378,3 +378,45 @@ test("usa frase genérica quando a IA não responde ou tenta incluir PIX", async
   assert.doesNotMatch(withInventedPix, /12345/);
   assert.match(requestBodies[0].messages[1].content, /não informou um contexto adicional/);
 });
+
+test("não usa a palavra vaquinha no prompt nem nas mensagens geradas", async () => {
+  const data = baseData();
+  for (let variant = 0; variant < 5; variant += 1) {
+    assert.doesNotMatch(buildDraft(data, variant), /vaquinha/i);
+    assert.doesNotMatch(buildDraft(data, variant, { type: "curta" }), /vaquinha/i);
+    assert.doesNotMatch(buildDraft(data, variant, { type: "aviso" }), /vaquinha/i);
+  }
+  const completeData = baseData({
+    paidParticipants: 16,
+    pendingParticipants: 0,
+    receivedCents: 16 * 5313,
+    pendingCents: 0
+  });
+  for (let variant = 0; variant < 3; variant += 1) {
+    assert.doesNotMatch(buildDraft(completeData, variant), /vaquinha/i);
+  }
+
+  const originalFetch = globalThis.fetch;
+  let requestBody = null;
+  globalThis.fetch = async (url, options) => {
+    requestBody = JSON.parse(options.body);
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+  try {
+    await generateWhatsappMessage({
+      apiKey: "test-key",
+      baseUrl: "https://8.8.8.8/v1",
+      model: "test-model",
+      data,
+      variant: 0
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.match(requestBody.messages[0].content, /contribuição de eventos para grupos de WhatsApp/);
+  assert.match(requestBody.messages[0].content, /nunca use a palavra "vaquinha"/i);
+  assert.doesNotMatch(requestBody.messages[0].content, /mensagens de atualização de vaquinha/i);
+});

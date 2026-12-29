@@ -512,7 +512,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   transition: color .15s, background-color .15s;
 }
 .participant-row .del:hover { color: var(--red); background: var(--danger-bg); }
-.participant-row .del svg { width: 15px; height: 15px; }
+.participant-row .del svg { width: 15px; height: 15px; pointer-events: none; }
 .participants-empty { margin: 0; padding: 26px 16px; text-align: center; color: var(--muted); font-size: 14px; }
 .finance-summary {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));

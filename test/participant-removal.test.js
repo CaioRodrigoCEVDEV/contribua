@@ -138,3 +138,12 @@ test("recálculo: desistente não representa cota e vale zero na remoção", () 
   const summary = summarizeTable(table, participants, { recalculation });
   assert.equal(participantRemovalCents(participants[2], summary), 0);
 });
+
+test("clique no ícone X do botão de excluir sempre abre a confirmação", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dashboard = await readFile(new URL("../public/dashboard.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../public/platform.css", import.meta.url), "utf8");
+  assert.match(dashboard, /event\.target\.closest\('\[data-role="del"\]'\)/);
+  assert.match(dashboard, /deleteButton\.dataset\.confirming === "true"/);
+  assert.match(css, /\.participant-row \.del svg \{[^}]*pointer-events:\s*none/);
+});

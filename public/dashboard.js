@@ -2360,12 +2360,21 @@
       return;
     }
 
-    if (event.target.dataset.role !== "del") return;
-    const ok = await App.confirm("O participante será removido desta tabela. Os valores dos demais participantes pendentes não serão recalculados.", {
-      title: "Excluir participante?",
-      confirmLabel: "Excluir",
-      danger: true
-    });
+    const deleteButton = event.target.closest('[data-role="del"]');
+    if (!deleteButton) return;
+    if (deleteButton.dataset.confirming === "true") return;
+    deleteButton.dataset.confirming = "true";
+    let ok = false;
+    try {
+      ok = await App.confirm("O participante será removido desta tabela. Os valores dos demais participantes pendentes não serão recalculados.", {
+        title: "Excluir participante?",
+        confirmLabel: "Excluir",
+        danger: true
+      });
+    } finally {
+      deleteButton.dataset.confirming = "false";
+    }
+    if (!ok) return;
     if (!ok) return;
     try {
       const { summary, table } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });

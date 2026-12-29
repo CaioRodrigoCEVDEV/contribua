@@ -93,6 +93,15 @@ test("local e pagamentos usam o mesmo card sutil do buffet", async () => {
   assert.match(css, /\[data-theme="dark"\] \.payment-section \.card/);
 });
 
+test("pagamentos mantém um respiro abaixo do cabeçalho no desktop e no celular", async () => {
+  const css = await readFile(join(root, "public", "poster.css"), "utf8");
+  assert.match(css, /\.payment-section\s*\{[^}]*padding:\s*28px 18px 64px/);
+  assert.match(
+    css,
+    /@media\s*\(max-width:\s*820px\)\s*\{[\s\S]*?\.payment-section\s*\{[^}]*padding:\s*20px 12px 84px/
+  );
+});
+
 test("hero da contribuição ocupa toda a largura da tela", async () => {
   const css = await readFile(join(root, "public", "poster.css"), "utf8");
   const js = await readFile(join(root, "public", "poster.js"), "utf8");

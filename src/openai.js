@@ -120,19 +120,108 @@ function eventName(data) {
   return [data.title, data.subtitle].filter(Boolean).join(" — ") || "nossa contribuição";
 }
 
+function participantAmountCents(entry) {
+  const candidates = [
+    entry?.amountCents,
+    entry?.amount_cents,
+    entry?.dueCents,
+    entry?.due_cents,
+    entry?.valueCents,
+    entry?.value_cents,
+    entry?.contributionCents,
+    entry?.contribution_cents,
+    entry?.quotaCents,
+    entry?.quota_cents,
+    entry?.totalPaidCents,
+    entry?.total_paid_cents,
+    entry?.paidCents,
+    entry?.paid_cents,
+    entry?.referenceCents,
+    entry?.reference_cents
+  ];
+  for (const candidate of candidates) {
+    if (candidate !== undefined && candidate !== null && candidate !== "") {
+      const value = Math.round(Number(candidate));
+      if (Number.isFinite(value)) return Math.max(0, value);
+    }
+  }
+  return 0;
+}
+
+function normalizeParticipants(data = {}) {
+  const list = Array.isArray(data?.participants) ? data.participants : [];
+  return list
+    .map((entry) => {
+      if (!entry) return null;
+      const name = String(entry.name ?? "").trim();
+      if (!name) return null;
+      const paid = Boolean(entry.paid ?? entry.isPaid ?? entry.is_paid ?? entry.settled);
+      return { name, paid, amountCents: participantAmountCents(entry) };
+    })
+    .filter(Boolean);
+}
+
+function participantLine(participant) {
+  const emoji = participant.paid ? "✅" : "⏳";
+  const status = participant.paid ? "Pago" : "Pendente";
+  return `${emoji} ${participant.name} – ${status}: ${brl(participant.amountCents)}`;
+}
+
+function participantsRelationBlock(data = {}) {
+  const participants = normalizeParticipants(data);
+  if (!participants.length) return "";
+  return [
+    "📋 Relação de participantes:",
+    "",
+    ...participants.map(participantLine)
+  ].join("\n");
+}
+
+function messageSummary(data = {}) {
+  const participants = normalizeParticipants(data);
+  if (!participants.length) {
+    return {
+      totalParticipants: Number(data.totalParticipants) || 0,
+      paidParticipants: Number(data.paidParticipants) || 0,
+      pendingParticipants: Number(data.pendingParticipants) || 0,
+      receivedCents: Number(data.receivedCents) || 0,
+      pendingCents: Number(data.pendingCents) || 0
+    };
+  }
+  const paid = participants.filter((participant) => participant.paid);
+  const pending = participants.filter((participant) => !participant.paid);
+  const hasAmounts = participants.some((participant) => participant.amountCents > 0);
+  const sum = (entries) => entries.reduce((total, entry) => total + entry.amountCents, 0);
+  return {
+    totalParticipants: participants.length,
+    paidParticipants: paid.length,
+    pendingParticipants: pending.length,
+    receivedCents: hasAmounts ? sum(paid) : Number(data.receivedCents) || 0,
+    pendingCents: hasAmounts ? sum(pending) : Number(data.pendingCents) || 0
+  };
+}
+
+function appendParticipantsRelation(lines, data) {
+  const relation = participantsRelationBlock(data);
+  if (relation) lines.push("", relation);
+  return lines;
+}
+
 /*
  * Mensagem do tipo "Participantes": a IA cria apenas a frase de abertura.
- * PIX, recebedor e link são sempre montados aqui com os dados reais do evento.
+ * PIX, recebedor, relação de participantes e link são sempre montados aqui
+ * com os dados reais do evento.
  */
 export function buildParticipantsMessage(data = {}, phrase = "") {
   const opening = String(phrase || "").trim() || DEFAULT_PARTICIPANTS_PHRASE;
-  const lines = [
-    opening,
+  const lines = [opening];
+  appendParticipantsRelation(lines, data);
+  lines.push(
     "",
     `🤑 PIX — ${data.pixName || "-"}`,
     `🔑 ${data.pixKey || "-"}`,
     `💵 ${brl(data.installmentCents || 0)}`
-  ];
+  );
   if (data.link) lines.push("", PARTICIPANTS_LINK_LABEL, data.link);
   return lines.join("\n");
 }
@@ -146,17 +235,23 @@ export function isContributionComplete(data) {
 function buildUpdateDraft(data, style, greeting = style.greeting) {
   const label = data.installmentLabel || "1ª PARCELA";
   const event = eventName(data);
+  const totals = messageSummary(data);
   const lines = [
     greeting,
     "",
-    style.intro(event),
+    style.intro(event)
+  ];
+  appendParticipantsRelation(lines, data);
+  lines.push(
     "",
+    "📊 Resumo:",
+    `👥 Total de participantes: ${totals.totalParticipants}`,
+    `✅ Pagamentos realizados: ${totals.paidParticipants}`,
+    `⏳ Pagamentos pendentes: ${totals.pendingParticipants}`,
     `💰 Valor total: ${brl(data.totalGoalCents)}`,
-    `👥 Participantes: ${data.totalParticipants} pessoas`,
     `💵 ${label} por pessoa: ${brl(data.installmentCents)}`,
-    "",
-    `✅ Valor recebido até o momento: ${brl(data.receivedCents)}`,
-    `❗ Falta arrecadar: ${brl(data.pendingCents)}`,
+    `✅ Total arrecadado: ${brl(totals.receivedCents)}`,
+    `❗ Falta arrecadar — Total pendente: ${brl(totals.pendingCents)}`,
     "",
     style.thanks,
     "",
@@ -166,21 +261,29 @@ function buildUpdateDraft(data, style, greeting = style.greeting) {
     `🔑 ${data.pixKey || "-"}`,
     "",
     style.closing(data.subtitle || "tudo")
-  ];
+  );
   if (data.link) lines.push("", UPDATE_LINK_LABEL, data.link);
   return lines.join("\n");
 }
 
 function buildCompleteDraft(data, style, greeting = style.greeting) {
   const event = eventName(data);
+  const totals = messageSummary(data);
   const lines = [
     style.headline,
     "",
     greeting,
     "",
-    `✅ Status: 100% concluído`,
-    `👥 Participantes: ${data.totalParticipants} pessoas`,
-    `💰 Total arrecadado: ${brl(data.receivedCents)}`,
+    `✅ Status: 100% concluído`
+  ];
+  appendParticipantsRelation(lines, data);
+  lines.push(
+    "",
+    "📊 Resumo:",
+    `👥 Total de participantes: ${totals.totalParticipants}`,
+    `✅ Pagamentos realizados: ${totals.paidParticipants}`,
+    `⏳ Pagamentos pendentes: ${totals.pendingParticipants}`,
+    `💰 Total arrecadado: ${brl(totals.receivedCents)}`,
     `🏆 Pendentes: 0`,
     "",
     style.intro(event),
@@ -188,23 +291,27 @@ function buildCompleteDraft(data, style, greeting = style.greeting) {
     style.thanks,
     "",
     style.closing
-  ];
+  );
   if (data.link) lines.push("", COMPLETE_LINK_LABEL, data.link);
   return lines.join("\n");
 }
 
 function buildShortDraft(data, style, greeting) {
   const event = eventName(data);
+  const totals = messageSummary(data);
   if (isContributionComplete(data)) {
     const lines = [
       greeting,
       "",
-      `✅ ${event} está 100% concluída!`,
-      `💰 Total arrecadado: ${brl(data.receivedCents)}`,
+      `✅ ${event} está 100% concluída!`
+    ];
+    appendParticipantsRelation(lines, data);
+    lines.push(
+      `💰 Total arrecadado: ${brl(totals.receivedCents)}`,
       "🏆 Pendentes: 0",
       "",
       style.thanks
-    ];
+    );
     if (data.link) lines.push("", COMPLETE_LINK_LABEL, data.link);
     return lines.join("\n");
   }
@@ -213,13 +320,16 @@ function buildShortDraft(data, style, greeting) {
   const lines = [
     greeting,
     "",
-    `❗ Falta arrecadar: ${brl(data.pendingCents)}`,
-    `👥 Pendentes: ${data.pendingParticipants}`,
-    `💵 ${label} por pessoa: ${brl(data.installmentCents)}`,
+    `❗ Falta arrecadar: ${brl(totals.pendingCents)}`,
+    `👥 Pendentes: ${totals.pendingParticipants}`,
+    `💵 ${label} por pessoa: ${brl(data.installmentCents)}`
+  ];
+  appendParticipantsRelation(lines, data);
+  lines.push(
     "",
     `🤑 PIX — ${data.pixName || "-"}`,
     `🔑 ${data.pixKey || "-"}`
-  ];
+  );
   if (data.link) lines.push("", UPDATE_LINK_LABEL, data.link);
   return lines.join("\n");
 }
@@ -258,6 +368,7 @@ function buildSystemPrompt(data, style, options = {}) {
     "- Cada informação numérica fica em sua própria linha, no formato \"EMOJI Rótulo: VALOR\".",
     "- Separe os blocos com uma linha em branco.",
     "- Preserve EXATAMENTE todos os números, valores, emojis, nomes e o link no final.",
+    "- Quando houver a seção \"Relação de participantes\", mantenha-a com TODOS os participantes, na mesma ordem, com o mesmo nome, valor e situação (Pago ou Pendente). Não reescreva, abrevie, reordene nem omita linhas.",
     "- Não invente valores, pagamentos ou informações que não estejam no rascunho.",
     "- Se houver um contexto fornecido pelo usuário, incorpore-o de forma natural sem inventar informações além dele.",
     "- Não use markdown (sem *, # ou crases). Retorne apenas a mensagem final."
@@ -279,7 +390,8 @@ function buildUserPrompt(data, draft, style, context, options = {}) {
     "",
     "Regras:",
     "- NÃO junte tudo em um único parágrafo.",
-    "- Preserve TODOS os números, valores, emojis, nomes e o link no final sem alteração."
+    "- Preserve TODOS os números, valores, emojis, nomes e o link no final sem alteração.",
+    "- Preserve integralmente a seção \"Relação de participantes\": cada linha deve manter o emoji, o nome, o status (Pago ou Pendente) e o valor exatamente como no rascunho."
   ];
   if (options.type === "curta") {
     lines.push(
@@ -465,6 +577,8 @@ export async function generateWhatsappMessage({ apiKey, baseUrl, model, data, va
   let message = String(raw).trim().replace(/^```[a-z]*\n?/i, "").replace(/```$/, "").trim();
   const minLines = selectedType === "curta" ? 3 : 6;
   const enoughLines = message.split("\n").filter((line) => line.trim()).length >= minLines;
-  if (!enoughLines) message = draft;
+  const participants = normalizeParticipants(data);
+  const keepsParticipants = participants.every((participant) => message.includes(participantLine(participant)));
+  if (!enoughLines || !keepsParticipants) message = draft;
   return withLink(message, data.link, linkLabel);
 }

@@ -447,6 +447,24 @@ router.post("/:id/message", requireOwner, async (req, res, next) => {
     const participants = await loadParticipants(table.id);
     const latestRecalculation = await loadLatestRecalculation(table.id);
     const summary = summarizeTable(table, participants, { recalculation: latestRecalculation });
+    const referenceSummary = latestRecalculation
+      ? summarizeTable(table, participants)
+      : null;
+    const messageParticipants = withParticipantAmounts(participants, summary, { referenceSummary })
+      .filter((participant) => participant.participation_status !== PARTICIPATION_WITHDRAWN)
+      .map((participant) => {
+        const settled = summary.is_recalculated
+          ? Math.max(0, Number(participant.remaining_cents) || 0) <= 0
+          : Boolean(participant.paid);
+        const amountCents = settled
+          ? Math.max(0, Number(participant.total_paid_cents) || 0)
+          : Math.max(0, Number(participant.due_cents) || 0);
+        return {
+          name: participant.name,
+          paid: settled,
+          amountCents
+        };
+      });
     const isParticipantsMessage = String(req.body?.type || "").trim().toLowerCase() === "participantes";
     const complete = !isParticipantsMessage && summary.is_complete;
     const installmentCents = summary.has_active_pending
@@ -481,6 +499,7 @@ router.post("/:id/message", requireOwner, async (req, res, next) => {
           pendingParticipants: summary.active_pending,
           receivedCents: summary.received_cents,
           pendingCents: summary.pending_cents,
+          participants: messageParticipants,
           link
         },
         variant: req.body?.variant,

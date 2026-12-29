@@ -259,6 +259,86 @@ test("gera frase de Participantes pela IA e adiciona os dados do sistema", async
   assert.doesNotMatch(message, /Boa noite/);
 });
 
+test("inclui a relação individualizada de participantes e o resumo financeiro", () => {
+  const data = baseData({
+    totalParticipants: 5,
+    paidParticipants: 3,
+    pendingParticipants: 2,
+    receivedCents: 20000,
+    pendingCents: 10000,
+    participants: [
+      { name: "João Silva", paid: true, amountCents: 5000 },
+      { name: "Maria Oliveira", paid: true, amountCents: 5000 },
+      { name: "Pedro Santos", paid: false, amountCents: 5000 },
+      { name: "Ana Costa", paid: false, amountCents: 5000 },
+      { name: "Carlos Souza", paid: true, amountCents: 10000 }
+    ]
+  });
+
+  for (const type of ["padrao", "aviso", "atualizacao", "curta"]) {
+    const message = buildDraft(data, "classica", { type });
+    assert.match(message, /📋 Relação de participantes:/);
+    assert.match(message, /✅ João Silva – Pago: R\$[\s\u00a0]50,00/);
+    assert.match(message, /✅ Maria Oliveira – Pago: R\$[\s\u00a0]50,00/);
+    assert.match(message, /⏳ Pedro Santos – Pendente: R\$[\s\u00a0]50,00/);
+    assert.match(message, /⏳ Ana Costa – Pendente: R\$[\s\u00a0]50,00/);
+    assert.match(message, /✅ Carlos Souza – Pago: R\$[\s\u00a0]100,00/);
+  }
+
+  const update = buildDraft(data, "classica");
+  assert.match(update, /Total de participantes: 5/);
+  assert.match(update, /Pagamentos realizados: 3/);
+  assert.match(update, /Pagamentos pendentes: 2/);
+  assert.match(update, /Total arrecadado: R\$[\s\u00a0]200,00/);
+  assert.match(update, /Total pendente: R\$[\s\u00a0]100,00/);
+});
+
+test("mensagem final da IA preserva exatamente a relação de participantes", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestBodies = [];
+  const responses = [
+    "Linha um\n\nLinha dois\n\nLinha três\n\nLinha quatro\n\nLinha cinco\n\nLinha seis",
+    "Linha um\n\nLinha dois\n\nLinha três\n\nLinha quatro\n\nLinha cinco\n\nLinha seis"
+  ];
+  let index = 0;
+  globalThis.fetch = async (url, options) => {
+    requestBodies.push(JSON.parse(options.body));
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: responses[index++] } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  const data = baseData({
+    participants: [
+      { name: "João Silva", paid: true, amountCents: 5000 },
+      { name: "Pedro Santos", paid: false, amountCents: 5000 }
+    ]
+  });
+
+  let message;
+  try {
+    message = await generateWhatsappMessage({
+      apiKey: "test-key",
+      baseUrl: "https://8.8.8.8/v1",
+      model: "test-model",
+      data,
+      variant: "classica",
+      type: "atualizacao"
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.match(requestBodies[0].messages[0].content, /Relação de participantes/);
+  assert.match(requestBodies[0].messages[1].content, /João Silva/);
+  assert.match(requestBodies[0].messages[1].content, /Pedro Santos/);
+  assert.match(message, /✅ João Silva – Pago: R\$[\s\u00a0]50,00/);
+  assert.match(message, /⏳ Pedro Santos – Pendente: R\$[\s\u00a0]50,00/);
+  assert.match(message, /Total arrecadado: R\$[\s\u00a0]50,00/);
+  assert.match(message, /Total pendente: R\$[\s\u00a0]50,00/);
+});
+
 test("usa frase genérica quando a IA não responde ou tenta incluir PIX", async () => {
   const originalFetch = globalThis.fetch;
   const responses = ["", "Pessoal, segue o PIX: 12345"];

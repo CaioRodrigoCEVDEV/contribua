@@ -21,6 +21,13 @@ test("mantém o botão e o fluxo original de envio pelo WhatsApp", async () => {
   assert.match(dashboard, /function filterTables/);
   assert.match(dashboard, /tablesFilter === "all"/);
   assert.match(dashboard, /tablesFilterEl\.addEventListener\("change"/);
+  assert.match(dashboard, /data-action="complete"/);
+  assert.match(dashboard, /data-action="reopen"/);
+  assert.match(dashboard, /Concluir tabela/);
+  assert.match(dashboard, /Reabrir tabela/);
+  assert.match(dashboard, /async function setTableStatus/);
+  assert.match(dashboard, /body: \{ event_status: status \}/);
+  assert.match(dashboard, /table\.event_status === "completed" \? `<span class="pill gray">Concluída<\/span>`/);
   assert.match(dashboard, /data-role="regenerate"/);
   assert.match(dashboard, /Gerar outra versão/);
   assert.match(dashboard, /id="message-context"/);

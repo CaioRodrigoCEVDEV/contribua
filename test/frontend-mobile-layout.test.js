@@ -245,6 +245,7 @@ test("o filtro de tabelas do painel cabe em telas de 320px", async () => {
   assert.match(ruleBody(css, ".page-head-actions"), /flex-wrap:\s*wrap/);
   assert.match(ruleBody(css, ".table-filter"), /min-width:\s*0/);
   assert.match(ruleBody(css, ".table-filter select"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".table-card .actions .btn-wide"), /grid-column:\s*1 \/ -1/);
   const mobile = css.slice(css.indexOf("@media (max-width: 560px)"));
   assert.match(mobile, /\.page-head-actions\s*\{[^}]*width:\s*100%/);
   assert.match(mobile, /\.table-filter\s*\{[^}]*flex:\s*1 1 160px/);

@@ -451,8 +451,9 @@
            <span class="pill${activePending === 0 ? " gray" : " red"}">${activePending} pendentes</span>
            <span class="pill gray">${activeCount} ativos</span>
            ${withdrawnCount ? `<span class="pill gray">${withdrawnCount} ${withdrawnCount === 1 ? "desistente" : "desistentes"}</span>` : ""}
-           ${table.event_status === "completed" ? `<span class="pill gray">Encerrado</span>` : ""}
+           ${table.event_status === "completed" ? `<span class="pill gray">Concluída</span>` : ""}
            ${table.event_status === "cancelled" ? `<span class="pill red">Cancelado</span>` : ""}`;
+      const isActive = (table.event_status || "active") === "active";
       const card = document.createElement("article");
       card.className = "table-card";
       const banner = table.header_image
@@ -481,6 +482,9 @@
           <button class="btn" type="button" data-action="message" data-id="${table.id}">Mensagem</button>
           <button class="btn" type="button" data-action="duplicate" data-id="${table.id}" data-title="${App.escape(table.title)}">Duplicar</button>
           <button class="btn btn-primary" type="button" data-action="edit" data-id="${table.id}">Gerenciar</button>
+          ${isActive
+            ? `<button class="btn btn-wide" type="button" data-action="complete" data-id="${table.id}" data-title="${App.escape(table.title)}">Concluir tabela</button>`
+            : `<button class="btn btn-wide" type="button" data-action="reopen" data-id="${table.id}" data-title="${App.escape(table.title)}">Reabrir tabela</button>`}
         </div>`;
       cardsEl.appendChild(card);
     }
@@ -505,7 +509,30 @@
     if (action === "edit") openEdit(button.dataset.id);
     if (action === "duplicate") duplicateTable(button.dataset.id, button.dataset.title);
     if (action === "message") openMessageModal(button.dataset.id);
+    if (action === "complete") setTableStatus(button.dataset.id, button.dataset.title, "completed");
+    if (action === "reopen") setTableStatus(button.dataset.id, button.dataset.title, "active");
   });
+
+  async function setTableStatus(id, title, status) {
+    const completing = status === "completed";
+    const ok = await App.confirm(
+      completing
+        ? "Ela deixará de aparecer em Em andamento e não receberá notificações automáticas."
+        : "Ela voltará para Em andamento e poderá receber notificações automáticas.",
+      {
+        title: completing ? `Concluir "${title}"?` : `Reabrir "${title}"?`,
+        confirmLabel: completing ? "Concluir" : "Reabrir"
+      }
+    );
+    if (!ok) return;
+    try {
+      await App.api(`/api/tables/${id}`, { method: "PUT", body: { event_status: status } });
+      App.toast(completing ? "Tabela concluída!" : "Tabela reaberta!");
+      loadTables();
+    } catch (error) {
+      App.toast(error.message);
+    }
+  }
 
   function buildModal(html) {
     const overlay = document.createElement("div");

@@ -52,7 +52,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function createHarness(message, imageUrl = "") {
+function createHarness(message, imageUrl = "", options = {}) {
   const button = fakeButton();
   const status = makeStatus();
   const calls = [];
@@ -66,7 +66,8 @@ function createHarness(message, imageUrl = "") {
     button,
     status,
     getMessage: () => message.value,
-    getImageUrl: () => imageUrl
+    getImageUrl: () => imageUrl,
+    ...options
   });
   return {
     button,
@@ -193,4 +194,43 @@ test("não envia mensagem vazia e preserva o conteúdo em caso de erro", async (
   await harness.button.click();
   assert.equal(message.value, "Conteúdo preservado");
   assert.equal(harness.status.textContent, "Falha no CRM");
+});
+
+test("pede confirmação antes de enviar e não envia quando o usuário recusa", async () => {
+  const message = { value: "Mensagem para o CRM" };
+  let confirmations = 0;
+  const harness = createHarness(message, "", {
+    confirmSend: async () => {
+      confirmations += 1;
+      return false;
+    }
+  });
+  harness.setHandler(() => ({ ok: true, status: "success" }));
+
+  await harness.button.click();
+
+  assert.equal(confirmations, 1);
+  assert.equal(harness.calls.length, 0);
+  assert.equal(harness.button.disabled, false);
+});
+
+test("envia ao CRM somente depois que o usuário confirma", async () => {
+  const message = { value: "Mensagem confirmada" };
+  const pending = deferred();
+  const harness = createHarness(message, "", {
+    confirmSend: () => pending.promise
+  });
+  harness.setHandler(() => ({ ok: true, status: "success" }));
+
+  const sending = harness.button.click();
+  assert.equal(harness.calls.length, 0);
+  assert.equal(harness.button.disabled, true);
+
+  pending.resolve(true);
+  await sending;
+
+  assert.equal(harness.calls.length, 1);
+  assert.equal(harness.calls[0].path, "/api/integrations/crm/send");
+  assert.equal(harness.calls[0].options.body.message, "Mensagem confirmada");
+  assert.equal(harness.button.disabled, false);
 });

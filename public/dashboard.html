@@ -57,14 +57,23 @@
         <h2>Minhas tabelas</h2>
         <p class="muted" style="margin:6px 0 0">Crie, compartilhe e acompanhe os pagamentos.</p>
       </div>
-      <button class="btn btn-primary" id="new-table" type="button">+ Nova tabela</button>
+      <div class="page-head-actions">
+        <label class="table-filter">
+          <span>Mostrar</span>
+          <select id="tables-filter" aria-label="Filtrar tabelas">
+            <option value="active" selected>Em andamento</option>
+            <option value="all">Todas</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" id="new-table" type="button">+ Nova tabela</button>
+      </div>
     </div>
 
     <div class="cards" id="cards"></div>
 
     <div class="empty" id="empty" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M3 9h18M9 21V9"></path></svg>
-      <p>Você ainda não criou nenhuma tabela.</p>
+      <p id="empty-text">Você ainda não criou nenhuma tabela.</p>
       <button class="btn btn-primary" id="new-table-2" type="button">Criar a primeira</button>
     </div>
   </main>

@@ -235,3 +235,17 @@ test("o toggle de restante pago cabe no painel e no pôster em telas pequenas", 
   // O cartão móvel permite quebrar o botão em vez de empurrar a largura da tela.
   assert.match(mobilePoster, /tbody td\s*\{[^}]*flex-wrap:\s*wrap[^}]*min-width:\s*0/);
 });
+
+test("o filtro de tabelas do painel cabe em telas de 320px", async () => {
+  const html = await readFile(join(root, "public", "dashboard.html"), "utf8");
+  assert.match(html, /id="tables-filter"/);
+  assert.match(html, /<option value="active" selected>Em andamento<\/option>/);
+  assert.match(html, /<option value="all">Todas<\/option>/);
+  const css = await readFile(join(root, "public", "platform.css"), "utf8");
+  assert.match(ruleBody(css, ".page-head-actions"), /flex-wrap:\s*wrap/);
+  assert.match(ruleBody(css, ".table-filter"), /min-width:\s*0/);
+  assert.match(ruleBody(css, ".table-filter select"), /min-width:\s*0/);
+  const mobile = css.slice(css.indexOf("@media (max-width: 560px)"));
+  assert.match(mobile, /\.page-head-actions\s*\{[^}]*width:\s*100%/);
+  assert.match(mobile, /\.table-filter\s*\{[^}]*flex:\s*1 1 160px/);
+});

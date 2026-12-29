@@ -16,6 +16,11 @@ test("mantém o botão e o fluxo original de envio pelo WhatsApp", async () => {
   assert.match(dashboard, /data-role="crm"/);
   assert.match(dashboard, /window\.ContribuaCrm\.createSender/);
   assert.match(dashboard, /getImageUrl: \(\) =>/);
+  assert.match(dashboard, /confirmSend: \(\) => App\.confirm/);
+  assert.match(dashboard, /Deseja realmente enviar esta mensagem ao CRM\?/);
+  assert.match(dashboard, /function filterTables/);
+  assert.match(dashboard, /tablesFilter === "all"/);
+  assert.match(dashboard, /tablesFilterEl\.addEventListener\("change"/);
   assert.match(dashboard, /data-role="regenerate"/);
   assert.match(dashboard, /Gerar outra versão/);
   assert.match(dashboard, /id="message-context"/);

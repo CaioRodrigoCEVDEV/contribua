@@ -28,7 +28,7 @@
     });
   }
 
-  function createSender({ api, button, status, getMessage, getImageUrl, onChange }) {
+  function createSender({ api, button, status, getMessage, getImageUrl, onChange, confirmSend }) {
     let sending = false;
     let pendingKey = null;
     let pendingMessage = null;
@@ -59,6 +59,22 @@
       if (message.length > MAX_MESSAGE_LENGTH) {
         setStatus(`A mensagem excede o limite de ${MAX_MESSAGE_LENGTH} caracteres.`, "error");
         return;
+      }
+
+      if (typeof confirmSend === "function") {
+        if (sending) return;
+        sending = true;
+        button.disabled = true;
+        let confirmed = false;
+        try {
+          confirmed = await confirmSend();
+        } catch (error) {
+          confirmed = false;
+        } finally {
+          sending = false;
+          button.disabled = false;
+        }
+        if (!confirmed) return;
       }
 
       if (pendingKey && message !== pendingMessage) {

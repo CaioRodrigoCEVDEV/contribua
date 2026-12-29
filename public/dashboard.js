@@ -1,6 +1,9 @@
 (function () {
   const cardsEl = document.getElementById("cards");
   const emptyEl = document.getElementById("empty");
+  const emptyTextEl = document.getElementById("empty-text");
+  const emptyCreateBtn = document.getElementById("new-table-2");
+  const tablesFilterEl = document.getElementById("tables-filter");
   const editorEl = document.getElementById("editor");
   const form = document.getElementById("editor-form");
   const editorTitle = document.getElementById("editor-title");
@@ -84,6 +87,7 @@
   let buffetImageShown = "";
   let buffetCategoryDirty = false;
   let tablesCache = [];
+  let tablesFilter = tablesFilterEl ? tablesFilterEl.value : "active";
   let notificationsState = null;
   let notifWeekdaySelection = new Set([0, 1, 2, 3, 4, 5, 6]);
   let notifPeriodSelection = new Set(["manha", "tarde", "noite"]);
@@ -419,10 +423,23 @@
     return `${window.location.origin}/t/${slug}`;
   }
 
+  function filterTables(tables) {
+    if (tablesFilter === "all") return tables;
+    return tables.filter((table) => (table.event_status || "active") === "active");
+  }
+
   function renderCards(tables) {
+    const visibleTables = filterTables(tables);
     cardsEl.innerHTML = "";
-    emptyEl.hidden = tables.length > 0;
-    for (const table of tables) {
+    emptyEl.hidden = visibleTables.length > 0;
+    if (tables.length === 0) {
+      emptyTextEl.textContent = "Você ainda não criou nenhuma tabela.";
+      emptyCreateBtn.hidden = false;
+    } else {
+      emptyTextEl.textContent = "Nenhuma tabela em andamento. Use o filtro para ver todas.";
+      emptyCreateBtn.hidden = true;
+    }
+    for (const table of visibleTables) {
       const totalCount = Number(table.total_participants);
       const activeCount = Number(table.active_participants ?? totalCount);
       const withdrawnCount = Number(table.withdrawn_participants ?? 0);
@@ -467,6 +484,13 @@
         </div>`;
       cardsEl.appendChild(card);
     }
+  }
+
+  if (tablesFilterEl) {
+    tablesFilterEl.addEventListener("change", () => {
+      tablesFilter = tablesFilterEl.value;
+      renderCards(tablesCache);
+    });
   }
 
   cardsEl.addEventListener("click", async (event) => {
@@ -707,7 +731,12 @@
         button: crmButton,
         status: crmStatus,
         getMessage: () => textarea.value,
-        getImageUrl: () => (crmSendImage ? imageUrl : "")
+        getImageUrl: () => (crmSendImage ? imageUrl : ""),
+        confirmSend: () => App.confirm("Deseja realmente enviar esta mensagem ao CRM?", {
+          title: "Enviar ao CRM?",
+          confirmLabel: "Sim, enviar",
+          cancelLabel: "Não"
+        })
       });
     } else {
       crmButton.disabled = true;

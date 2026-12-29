@@ -2361,7 +2361,7 @@
     }
 
     if (event.target.dataset.role !== "del") return;
-    const ok = await App.confirm("O participante será removido desta tabela.", {
+    const ok = await App.confirm("O participante será removido desta tabela. Os valores dos demais participantes pendentes não serão recalculados.", {
       title: "Excluir participante?",
       confirmLabel: "Excluir",
       danger: true
@@ -2371,6 +2371,7 @@
       const { summary, table } = await App.api(`/api/tables/${current.id}/participants/${row.dataset.id}`, { method: "DELETE" });
       if (table) {
         current.summary = table.summary || summary;
+        if (table.total_goal_cents !== undefined) current.total_goal_cents = table.total_goal_cents;
         if (Array.isArray(table.participants)) current.participants = table.participants;
         renderParticipants(current.participants || []);
       } else {

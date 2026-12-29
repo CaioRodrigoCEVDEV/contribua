@@ -394,6 +394,30 @@ export function participantDueCents(participant, summary) {
   return entry ? entry.amount_cents : 0;
 }
 
+/*
+ * Quanto um participante representa no total da tabela no momento da
+ * exclusão. Remover esse valor da meta preserva a cota dos demais pendentes:
+ * ninguém precisa pagar mais porque alguém foi cadastrado por engano.
+ * Desistente sem pagamento não compõe o total e, portanto, vale zero.
+ */
+export function participantRemovalCents(participant, summary) {
+  if (!participant || !summary) return 0;
+  const installmentCents = toCents(summary.installment_cents);
+  if (summary.is_recalculated) {
+    if (!isActiveParticipant(participant)) return 0;
+    const entry = (summary.distribution || []).find((item) => item.id === participant.id);
+    if (!entry) return 0;
+    if (entry.quota_cents !== undefined && entry.quota_cents !== null) {
+      return toNonNegativeCents(entry.quota_cents);
+    }
+    return toNonNegativeCents(entry.due_cents ?? entry.amount_cents);
+  }
+  if (participant.paid) return participantPaidCents(participant, installmentCents);
+  if (!isActiveParticipant(participant)) return 0;
+  const entry = (summary.distribution || []).find((item) => item.id === participant.id);
+  return toNonNegativeCents(entry?.amount_cents ?? 0);
+}
+
 export function withParticipantAmounts(participants = [], summary, options = {}) {
   const referenceSummary = options.referenceSummary || null;
   return (Array.isArray(participants) ? participants : []).map((participant) => {

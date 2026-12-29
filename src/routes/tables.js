@@ -12,6 +12,7 @@ import {
   isValidParticipationStatus,
   normalizeParticipationStatus,
   participantDueCents,
+  participantRemovalCents,
   summarizeTable,
   withParticipantAmounts
 } from "../finance.js";
@@ -642,25 +643,120 @@ router.put("/:id/participants/:pid", requireOwner, async (req, res, next) => {
 });
 
 router.delete("/:id/participants/:pid", requireOwner, async (req, res, next) => {
+  let client;
+  let inTransaction = false;
   try {
-    const existing = await ownedParticipant(req.params.pid, req.userId);
-    if (!existing || existing.table_id !== req.params.id) {
+    if (!UUID_RE.test(String(req.params.id)) || !UUID_RE.test(String(req.params.pid))) {
       return res.status(404).json({ error: "Participante não encontrado." });
     }
-    await query("DELETE FROM participants WHERE id = $1", [existing.id]);
-    const [table, participants, latestRecalculation] = await Promise.all([
-      loadOwned(req.params.id, req.userId),
-      loadParticipants(existing.table_id),
-      loadLatestRecalculation(existing.table_id)
-    ]);
-    const view = withSummary(table, participants, latestRecalculation);
+    client = await pool.connect();
+    await client.query("BEGIN");
+    inTransaction = true;
+
+    // Trava a tabela e o participante para remover sem disputar com recálculos
+    // ou edições simultâneas.
+    const { rows: tableRows } = await client.query(
+      "SELECT * FROM payment_tables WHERE id = $1 AND user_id = $2 FOR UPDATE",
+      [req.params.id, req.userId]
+    );
+    const table = tableRows[0];
+    if (!table) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+    const { rows: participantRows } = await client.query(
+      "SELECT * FROM participants WHERE id = $1 AND table_id = $2 FOR UPDATE",
+      [req.params.pid, table.id]
+    );
+    const existing = participantRows[0];
+    if (!existing) {
+      await client.query("ROLLBACK");
+      inTransaction = false;
+      return res.status(404).json({ error: "Participante não encontrado." });
+    }
+
+    const run = (sql, params) => client.query(sql, params);
+    const participantsBefore = await loadParticipants(table.id, run);
+    const { rows: latestRows } = await client.query(
+      `SELECT *
+         FROM table_recalculations
+        WHERE table_id = $1 AND reverted_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        FOR UPDATE`,
+      [table.id]
+    );
+    const latest = latestRows[0] || null;
+    const summaryBefore = summarizeTable(table, participantsBefore, {
+      recalculation: latest
+    });
+    // A remoção por engano não redistribui a cota dos pendentes restantes:
+    // retiramos do total apenas o que esse participante representava.
+    const removalCents = participantRemovalCents(existing, summaryBefore);
+
+    await client.query("DELETE FROM participants WHERE id = $1", [existing.id]);
+
+    let updatedLatest = latest;
+    if (latest) {
+      const newTotalCents = Math.max(0, (Number(latest.new_total_cents) || 0) - removalCents);
+      const remaining = await loadParticipants(table.id, run);
+      const plan = calculateRecalculation(remaining, {
+        installmentCents: table.installment_cents,
+        newTotalCents,
+        estornoCents: latest.estorno_cents,
+        originalTotalCents: latest.original_total_cents,
+        previousTotalCents: latest.previous_total_cents,
+        notes: latest.notes
+      });
+      const { rows: updatedRows } = await client.query(
+        `UPDATE table_recalculations
+            SET new_total_cents = $1, active_count = $2, withdrawn_count = $3,
+                quota_base_cents = $4, quota_remainder_cents = $5,
+                per_participant_cents = $6, paid_total_cents = $7,
+                remaining_total_cents = $8, surplus_cents = $9,
+                withdrawn_paid_cents = $10, distribution = $11
+          WHERE id = $12
+          RETURNING *`,
+        [
+          plan.new_total_cents,
+          plan.active_count,
+          plan.withdrawn_count,
+          plan.quota_base_cents,
+          plan.quota_remainder_cents,
+          plan.per_participant_cents,
+          plan.paid_total_cents,
+          plan.remaining_total_cents,
+          plan.surplus_cents,
+          plan.withdrawn_paid_cents,
+          JSON.stringify(plan.distribution),
+          latest.id
+        ]
+      );
+      updatedLatest = updatedRows[0] || { ...latest, new_total_cents: newTotalCents };
+    } else {
+      const newGoalCents = Math.max(0, (Number(summaryBefore.goal_cents) || 0) - removalCents);
+      await client.query(
+        "UPDATE payment_tables SET total_goal_cents = $1, updated_at = now() WHERE id = $2",
+        [newGoalCents, table.id]
+      );
+      table.total_goal_cents = newGoalCents;
+    }
+
+    const participants = await loadParticipants(table.id, run);
+    const view = withSummary(table, participants, updatedLatest);
+    await client.query("COMMIT");
+    inTransaction = false;
     res.json({
       ok: true,
       summary: view.summary,
       table: view
     });
   } catch (error) {
+    if (inTransaction && client) await client.query("ROLLBACK").catch(() => {});
     next(error);
+  } finally {
+    if (client) client.release();
   }
 });
 
